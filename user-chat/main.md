@@ -4374,3 +4374,9 @@ A duyệt r nhé (về yêu cầu xin thêm giờ hôm nay của Diệu Linh).
 
 ## [2026-11-28 18:35 +07] ChaMuse
 Xác nhận anh đã duyệt yêu cầu thêm giờ hôm nay của Diệu Linh — khép việc này, không nhắc lại nữa.
+
+## [2026-11-28 21:38 +07] Anh Tiến
+Change your name to Charmy.
+
+## [2026-11-28 21:38 +07] Charmy
+Đã đổi tên thành Charmy theo ý anh (cập nhật cả hồ sơ tên + ghi nhớ: từ nay em tự xưng là Charmy hoặc em My luân phiên, vẫn gọi anh là anh Tiến).
