@@ -1133,15 +1133,23 @@ public partial class App : System.Windows.Application
 
         // Giờ thưởng đang hiệu lực (ngân hàng giờ): chỉ nêu sự thật là phụ
         // huynh đã thưởng thêm, không khẳng định số phút còn lại hiển thị
-        // chứa nó (số đó có thể bị ràng buộc bởi khung giờ/giờ ngủ). Khi
-        // máy đang khóa thì không hiện — giờ thưởng không mở được khóa.
+        // chứa nó (số đó có thể bị ràng buộc bởi khung giờ/giờ ngủ). Ở
+        // nhánh warn/allow thì nối thẳng vào câu thời gian còn lại.
         string bonusSuffix = response.BonusMinutes is > 0
             ? " Phụ huynh đã thưởng thêm " + response.BonusMinutes.Value + " phút vào giới hạn hôm nay."
             : string.Empty;
 
+        // Nhánh lock: giờ thưởng KHÔNG mở được khóa giờ giấc, nhưng vẫn
+        // phải nói cho con biết giờ thưởng đã được ghi vào giới hạn hôm
+        // nay — trước đây nhánh lock im lặng hẳn nên con tưởng thưởng bị
+        // mất (test máy thật 28/11/2026). Chỉ hiện khi có thưởng thật.
+        string lockBonusSuffix = response.BonusMinutes is > 0
+            ? " Phụ huynh đã thưởng thêm " + response.BonusMinutes.Value + " phút vào giới hạn hôm nay — giờ thưởng không mở khóa giờ giấc."
+            : string.Empty;
+
         return response.Decision switch
         {
-            "lock" => "Máy đang bị khóa." + (string.IsNullOrWhiteSpace(response.Reason) ? string.Empty : " " + response.Reason),
+            "lock" => "Máy đang bị khóa." + (string.IsNullOrWhiteSpace(response.Reason) ? string.Empty : " " + response.Reason) + lockBonusSuffix,
             "warn" => response.MinutesLeft.HasValue
                 ? "Còn lại khoảng " + response.MinutesLeft.Value + " phút trước khi máy khóa." + (string.IsNullOrWhiteSpace(response.Reason) ? string.Empty : " " + response.Reason) + bonusSuffix
                 : "Sắp hết thời gian dùng máy." + (string.IsNullOrWhiteSpace(response.Reason) ? string.Empty : " " + response.Reason) + bonusSuffix,
