@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
-import { isValidInviteNextPath } from '../lib/familyInvites'
+import { isValidInviteNextPath, loadPendingInviteToken } from '../lib/familyInvites'
 import { toVietnameseError } from '../lib/format'
 import {
   MFA_CODE_LENGTH,
@@ -51,7 +51,17 @@ export default function LoginPage() {
   // lời mời cùng origin (?next=/moi/<token>); mọi giá trị khác đều về
   // trang tổng quan để ?next= không thành chuyển hướng mở.
   const nextParam = searchParams.get('next')
-  const redirectTo = nextParam && isValidInviteNextPath(nextParam) ? nextParam : '/hom-nay'
+  // Dự phòng khi ?next= không đi cùng: token lời mời AcceptInvitePage
+  // đã lưu vào sessionStorage. Đường dẫn dựng từ token được kiểm lại
+  // bằng isValidInviteNextPath y như ?next= — token sai định dạng thì
+  // coi như không có.
+  const storedInviteToken = loadPendingInviteToken()
+  const storedInvitePath =
+    storedInviteToken && isValidInviteNextPath(`/moi/${storedInviteToken}`)
+      ? `/moi/${storedInviteToken}`
+      : null
+  const redirectTo =
+    nextParam && isValidInviteNextPath(nextParam) ? nextParam : (storedInvitePath ?? '/hom-nay')
   const [mode, setMode] = useState<Mode>('login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -202,14 +212,26 @@ export default function LoginPage() {
           navigate(redirectTo, { replace: true })
         }
       } else if (mode === 'signup') {
+        // Có lời mời đang chờ (token đã lưu ở sessionStorage): mang
+        // ?next=/moi/<token> vào emailRedirectTo để link xác minh email
+        // đưa về đúng trang đăng nhập có đường quay lại trang chấp
+        // nhận — trước đây emailRedirectTo trơn nên token mất ở bước
+        // này và lời mời không bao giờ được chấp nhận.
         const { error: authError } = await supabase.auth.signUp({
           email,
           password,
-          options: { emailRedirectTo: `${window.location.origin}/dang-nhap` },
+          options: {
+            emailRedirectTo: storedInvitePath
+              ? `${window.location.origin}/dang-nhap?next=${encodeURIComponent(storedInvitePath)}`
+              : `${window.location.origin}/dang-nhap`,
+          },
         })
         if (authError) throw authError
         setNotice(
-          'Đã tạo tài khoản. Vui lòng kiểm tra hộp thư email để xác minh tài khoản trước khi đăng nhập.',
+          'Đã tạo tài khoản. Vui lòng kiểm tra hộp thư email để xác minh tài khoản trước khi đăng nhập.' +
+            (storedInvitePath
+              ? ' Sau khi đăng nhập, bạn sẽ được đưa quay lại trang lời mời để chấp nhận.'
+              : ''),
         )
       } else {
         const { error: authError } = await supabase.auth.resetPasswordForEmail(email, {

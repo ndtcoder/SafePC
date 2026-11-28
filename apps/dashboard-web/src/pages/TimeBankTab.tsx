@@ -212,7 +212,8 @@ export default function TimeBankTab({ childId, childName }: { childId: string; c
                 : '')
             : deviceCount > 0
               ? ' — đã ghi sổ nhưng lệnh chưa tới máy chung của con (máy chỉ-gắn chưa nhận được, cần migration 26).'
-              : ' — con chưa có máy nào nên chưa gửi lệnh tới máy nào.'),
+              : ' — con chưa có máy nào nên chưa gửi lệnh tới máy nào.') +
+          ' Giờ thưởng chỉ cộng vào giới hạn giờ dùng trong ngày, không mở khóa giờ ngủ/khung giờ — muốn mở máy ngay khi con đang bị khóa giờ giấc, dùng “Mở khóa tạm thời” ở trang Thiết bị.',
       )
       setReason('')
       await load()
@@ -287,7 +288,9 @@ export default function TimeBankTab({ childId, childName }: { childId: string; c
             : 'Thưởng thêm phút để cộng vào giới hạn giờ hôm nay của con. Phút thưởng không cộng dồn qua ngày — hết ngày là hết.'}
         </p>
         <p className="mt-2 text-sm text-slate-600">
-          Con thấy giờ thưởng của mình trong mục “Xem thời gian còn lại” ở biểu tượng SafePC trên máy.
+          Khi máy không bị khóa theo giờ giấc, con thấy giờ thưởng của mình trong mục “Xem thời gian còn
+          lại” ở biểu tượng SafePC trên máy. Nếu máy đang bị khóa theo giờ giấc (giờ ngủ, ngoài khung giờ)
+          thì giờ thưởng vẫn được ghi nhận nhưng không làm máy mở ra — xem lưu ý ở mục thưởng bên dưới.
         </p>
       </Card>
 
@@ -337,6 +340,11 @@ export default function TimeBankTab({ childId, childName }: { childId: string; c
             />
           </Field>
 
+          <p className="text-sm text-slate-600">
+            Lưu ý: giờ thưởng chỉ cộng vào <strong>giới hạn giờ dùng trong ngày</strong>, KHÔNG mở khóa
+            giờ ngủ hay khung giờ. Nếu con đang bị khóa theo giờ giấc và bạn muốn mở máy ngay, hãy dùng
+            “Mở khóa tạm thời” ở trang Thiết bị.
+          </p>
           <p className="text-sm text-slate-600">
             Nhiều lần thưởng trong ngày sẽ cộng dồn với nhau. Lệnh sẽ gửi tới {deviceCount} máy của con
             {deviceCount === 0

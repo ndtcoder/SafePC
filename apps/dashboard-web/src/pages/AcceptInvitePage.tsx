@@ -1,8 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { supabase } from '../lib/supabase'
-import { isValidInviteTokenFormat, sha256HexLower } from '../lib/familyInvites'
+import {
+  clearPendingInviteToken,
+  isValidInviteTokenFormat,
+  savePendingInviteToken,
+  sha256HexLower,
+} from '../lib/familyInvites'
 import { toVietnameseError } from '../lib/format'
 import {
   AlertBox,
@@ -38,15 +43,20 @@ function isKnownStatus(status: string | undefined): status is AcceptStatus {
  * mời có thể chưa đăng nhập, thậm chí chưa có tài khoản.
  *
  * Luồng:
+ * - Mở trang bằng token hợp lệ: token được lưu ngay vào sessionStorage
+ *   (xem savePendingInviteToken) để sống sót qua vòng đăng nhập/đăng ký
+ *   + xác minh email; LoginPage đọc lại và đưa người dùng quay về đây.
  * - Chưa đăng nhập: hướng dẫn đăng nhập/đăng ký, link đăng nhập mang
- *   ?next=/moi/<token> để đăng nhập xong quay lại đây. Nếu đăng ký mới
- *   thì phải xác minh email trước; xác minh xong hãy bấm lại vào link
- *   lời mời (link vẫn nằm trong tin nhắn của người mời).
+ *   ?next=/moi/<token> để đăng nhập xong quay lại đây. Đăng ký mới phải
+ *   xác minh email trước; nhờ token đã lưu + emailRedirectTo mang theo
+ *   ?next=, xác minh xong đăng nhập là được đưa quay lại trang này —
+ *   bấm lại link lời mời gốc cũng vẫn tới được đây.
  * - Đã đăng nhập: hiển thị rõ email đang dùng và nút chấp nhận tường
  *   minh (KHÔNG tự chấp nhận khi mở trang — link có thể bị bấm nhầm
  *   hoặc tải trước). Bấm nút thì gọi RPC safepc_accept_family_invite
  *   với SHA-256 của token; kết quả hiển thị theo từng status server
- *   trả về, không đoán mò.
+ *   trả về, không đoán mò. Chấp nhận thành công hoặc server báo token
+ *   vô hiệu ('invalid') thì xóa token đã lưu.
  */
 export default function AcceptInvitePage() {
   const { configured, user, loading, signOut } = useAuth()
@@ -58,6 +68,12 @@ export default function AcceptInvitePage() {
   const [signingOut, setSigningOut] = useState(false)
 
   const tokenValid = token != null && isValidInviteTokenFormat(token)
+
+  // Đồng bộ token trên URL vào sessionStorage ngay khi mở trang (kể cả
+  // khi đã đăng nhập): đây là điểm neo để token sống qua vòng auth.
+  useEffect(() => {
+    if (token && tokenValid) savePendingInviteToken(token)
+  }, [token, tokenValid])
 
   const handleAccept = async () => {
     if (!supabase || !user || !token || !tokenValid) return
@@ -74,6 +90,12 @@ export default function AcceptInvitePage() {
         throw new Error('Máy chủ trả về kết quả không nhận dạng được. Vui lòng thử lại.')
       }
       setResult(parsed)
+      // Token đã dùng xong (chấp nhận thành công) hoặc đã vô hiệu
+      // (hết hạn/đã dùng/đã thu hồi — 'invalid'): xóa bản đã lưu để
+      // các lần đăng nhập sau không bị đưa quay lại trang này nữa.
+      if (parsed.status === 'accepted' || parsed.status === 'invalid') {
+        clearPendingInviteToken()
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
       if (message.includes('safepc_accept_family_invite')) {
@@ -132,8 +154,10 @@ export default function AcceptInvitePage() {
               khoản mới) bằng <strong>đúng email được mời</strong>, rồi quay lại link này để chấp nhận.
             </p>
             <p className="mt-3 text-sm text-slate-600">
-              Nếu bạn đăng ký tài khoản mới, bạn sẽ cần xác minh email trước khi đăng nhập. Xác minh xong,
-              hãy bấm lại vào link lời mời trong tin nhắn của người mời.
+              Nếu bạn đăng ký tài khoản mới, bạn sẽ cần xác minh email trước khi đăng nhập. Trang này đã
+              ghi nhớ lời mời trên trình duyệt này: xác minh xong, đăng nhập là bạn được đưa quay lại đây
+              để chấp nhận. Nếu không được đưa quay lại, hãy bấm lại vào link lời mời trong tin nhắn của
+              người mời.
             </p>
             <Link
               to={`/dang-nhap?next=${encodeURIComponent(`/moi/${token}`)}`}
@@ -180,9 +204,11 @@ export default function AcceptInvitePage() {
           <div role="alert">
             <h1 className="text-lg font-semibold text-slate-900">Tài khoản này đã có gia đình riêng</h1>
             <p className="mt-1 text-sm text-slate-600">
-              Tài khoản <strong>{user.email ?? 'này'}</strong> đã là chủ của một gia đình khác, nên không
-              thể tham gia thêm gia đình được mời (mỗi tài khoản chỉ thuộc một gia đình). Hãy đăng xuất rồi
-              đăng nhập (hoặc đăng ký) bằng một tài khoản khác với đúng email được mời.
+              Tài khoản <strong>{user.email ?? 'này'}</strong> đang gắn với một gia đình khác, nên chưa
+              nhận được lời mời này (mỗi tài khoản chỉ thuộc một gia đình). SafePC chỉ tự rời gia đình
+              khi gia đình đó hoàn toàn trống — không hồ sơ con, không thiết bị, không thành viên nào
+              khác; gia đình đã có dữ liệu thì không tự rời được. Hãy đăng xuất rồi đăng nhập (hoặc đăng
+              ký) bằng một tài khoản khác với đúng email được mời.
             </p>
             <button
               type="button"
