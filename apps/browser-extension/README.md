@@ -122,7 +122,7 @@ duyệt. Đây là bước test thủ công, không phải cấu hình phân ph�
 
 | Quyền | Lý do |
 |---|---|
-| `declarativeNetRequest` | Chặn/chuyển hướng theo rules khai báo, không đọc nội dung request. Không xin `declarativeNetRequestFeedback` (không cần đếm rule khớp). |
+| `declarativeNetRequest` | Chặn/chuyển hướng theo rules khai báo, không đọc nội dung request. Xin thêm `declarativeNetRequestFeedback` (từ 0.1.14) để `getMatchedRules` tồn tại: quy chiếu domain của tab vừa bị chặn qua chính rule DNR đã khớp — phục vụ nút xin mở trang trên trang chặn và ghi nhận lượt chặn ở tầng DNR. Quyền Feedback chỉ cho đọc thông tin rule đã khớp, không đọc nội dung request. |
 | `tabs` | Đọc `tab.url` của tab đang hiển thị để lấy **hostname** phục vụ đếm thời gian xem. URL đầy đủ bị bỏ ngay sau khi lấy hostname; không lưu, không log, không gửi URL. |
 | `alarms` | Lấy rules mỗi phút, đánh giá khung giờ/ngân sách, báo cáo usage mỗi phút. Service worker MV3 không chạy liên tục nên cần alarm để tỉnh dậy. |
 | `storage` | Lưu thời gian đã dùng hôm nay, hàng đợi usage chưa gửi, limits và trạng thái kết nối cho popup. Chỉ lưu trên máy, không đồng bộ cloud. |

@@ -355,7 +355,17 @@ function redirectRule(id, priority, domain, reason) {
     priority,
     action: {
       type: "redirect",
-      redirect: { url: chrome.runtime.getURL("blocked.html?reason=" + reason) },
+      // Kèm domain bị chặn vào URL trang chặn (0.1.14): blocked.js đọc
+      // domain từ tham số URL để hiện nút "Xin phép mở trang này".
+      // Trước đây URL chỉ mang reason; đường dự phòng hỏi background
+      // qua getMatchedRules lại cần quyền declarativeNetRequestFeedback
+      // mà manifest chưa xin, nên hàm đó không tồn tại và nút không bao
+      // giờ hiện trên đường redirect DNR (test máy thật 28/11/2026).
+      redirect: {
+        url: chrome.runtime.getURL(
+          "blocked.html?reason=" + reason + "&domain=" + encodeURIComponent(domain)
+        ),
+      },
     },
     condition: { requestDomains: [domain], resourceTypes: ["main_frame"] },
   };
@@ -408,13 +418,21 @@ function buildUrlPatternRegex(pattern) {
   return "^https?://([^/]*\\.)?" + escapeRe(host) + "(?::\\d+)?" + escapeRe(path) + boundary;
 }
 
-function redirectRegexRule(id, priority, regexFilter, reason) {
+// domain (tùy chọn): chỉ truyền khi caller trích được host chắc chắn
+// bằng hàm dùng chung urlPatternHost (mẫu URL "host/path"). Rule chặn
+// từ khóa tìm kiếm KHÔNG truyền: regex của nó dựng từ công cụ + từ
+// khóa, không trích host an toàn được, và trang chặn của lượt tìm kiếm
+// vốn ẩn nút xin mở.
+function redirectRegexRule(id, priority, regexFilter, reason, domain) {
+  const target = domain
+    ? "blocked.html?reason=" + reason + "&domain=" + encodeURIComponent(domain)
+    : "blocked.html?reason=" + reason;
   return {
     id,
     priority,
     action: {
       type: "redirect",
-      redirect: { url: chrome.runtime.getURL("blocked.html?reason=" + reason) },
+      redirect: { url: chrome.runtime.getURL(target) },
     },
     condition: { regexFilter, resourceTypes: ["main_frame"] },
   };
@@ -742,7 +760,7 @@ function buildDnrRules(rules, usageSeconds, now) {
       const filter = buildUrlPatternRegex(pattern);
       if (!filter || urlPatternFilters.has(filter)) continue;
       urlPatternFilters.add(filter);
-      rulesOut.push(redirectRegexRule(nextId++, PRIORITY.blocked, filter, "blocked"));
+      rulesOut.push(redirectRegexRule(nextId++, PRIORITY.blocked, filter, "blocked", urlPatternHost(pattern)));
       rulesOut.push(blockRegexRule(nextId++, PRIORITY.blocked, filter));
     }
     addPair(timeBlocked, PRIORITY.time, "time");
