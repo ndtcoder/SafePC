@@ -4386,3 +4386,21 @@ Gửi lại cho anh hướng dẫn chi tiết các bước test agent v309 và e
 
 ## [2026-11-28 22:53 +07] Charmy
 Gửi lại nguyên kịch bản test ngày 20/11 (Phần 1 Sprint 4, Phần 2 hồi quy lõi, Phần 3 các đợt mới), kèm lại file zip extension 0.1.10 và đường lấy bản cài v0.1.309 ở run #309.
+
+## [2026-11-28 23:42 +07] Anh Tiến
+Kết quả test v309 và ext 0.1.10 — Phần 1 Sprint 4: OK hết A-B-C-D. Phần 2 hồi quy lõi: OK, đã chặn web theo luật. Phần 3: (1) ngân hàng giờ mới hoạt động trên Dashboard, còn máy của con thì…; (2) chặn theo danh mục đã hoạt động nhưng Zalo vẫn vào được → thêm Zalo vào danh mục mạng xã hội; (3) trang chặn không có nút "Xin phép mở trang này" vì trình duyệt điều hướng luôn, không dừng ở trang chặn, không xin phép được; (4) lịch sử web đã hiện; (5) có chuông thông báo; (6) nhật ký OK; (7) xuất dữ liệu OK; (8) MFA chưa hoạt động (ảnh QR không hiện, chỉ có mã nhập tay). Thêm: mời phụ huynh thứ 2 lỗi — PH được mời đăng ký xong thành account mới không liên kết hồ sơ của người mời; phía người mời vẫn hiện PH2 chưa chấp nhận; yêu cầu kiểm tra lại.
+
+## [2026-11-28 23:42 +07] Anh Tiến
+T-002: anh đã chạy các migration 25, 26, 29, 30, 31, 32.
+
+## [2026-11-28 23:44 +07] Anh Tiến
+Bổ sung mục 1: ngân hàng giờ mới hoạt động trên Dashboard, còn máy của con thì không hoạt động (vẫn bị khóa như thường, không thấy thông báo cộng giờ).
+
+## [2026-11-28 23:44 +07] Charmy
+Ghi nhận: Phần 1+2 ĐẠT toàn bộ (Sprint 4 kiểm chứng thật xong), T-002 xong (đủ 32 migration). Đã cho điều tra 4 lỗi (ngân hàng giờ, nút xin mở trang, QR MFA, mời PH2); vụ Zalo đã rõ: zalo.me đã có sẵn trong danh sách Mạng xã hội ở code develop, bản 309 đóng gói trước nên chưa có — merge + cài bản mới là hết. Nhờ anh thử lại ngân hàng giờ sau khi đã áp M26 và cho em biết thêm anh thưởng lúc máy đang khóa theo giờ giấc hay khóa vì hết giờ ngày. Quy trình: sửa trên develop → review → hỏi anh xác nhận merge main.
+
+## [2026-11-28 23:46 +07] Anh Tiến
+Sau khi sửa xong hết các lỗi trên với v309 thì em push lên develop và đẩy luôn lên main nhé. Mai anh test tiếp ở bản agent và ext mới nhất.
+
+## [2026-11-28 23:46 +07] Charmy
+Đã ghi nhận anh duyệt trước cho đợt merge này: sửa xong các lỗi → review → đẩy develop → merge luôn lên main → kiểm CI → báo anh số bản agent + extension mới nhất để mai anh test. Đợt điều tra 4 lỗi đang chạy.
