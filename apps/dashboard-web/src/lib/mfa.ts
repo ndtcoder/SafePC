@@ -42,14 +42,99 @@ export function isValidMfaCode(code: string): boolean {
 }
 
 /**
- * Ảnh QR trả về từ `mfa.enroll()` là chuỗi SVG thô; theo ghi chú trong
- * kiểu của supabase-js, muốn dùng làm `src` của `<img>` thì thêm tiền tố
- * `data:image/svg+xml;utf-8,` vào trước giá trị. encodeURIComponent để
- * các ký tự đặc biệt trong SVG (VD `#`) không phá hỏng data URL.
- * Không cần thêm thư viện QR nào: mã QR do chính Supabase Auth sinh ra.
+ * Chuẩn hóa mã QR trả về từ `mfa.enroll()` thành chuỗi SVG thô để
+ * render INLINE trong trang (MfaSection dùng dangerouslySetInnerHTML),
+ * thay cho đường `<img src="data:...">` cũ: đường cũ phụ thuộc vào
+ * định dạng payload server trả — nếu server trả data URI hoàn chỉnh
+ * thì tiền tố bị gấp đôi và ảnh vỡ lặng lẽ (test máy thật 28/11/2026:
+ * khung QR trống, chỉ còn mã nhập tay), còn SVG thô thì kích thước nội
+ * tại của nó cũng không đảm bảo vừa khung.
+ *
+ * Chấp nhận 3 dạng đầu vào:
+ * - SVG thô (bắt đầu bằng "<svg" sau khi cắt khoảng trắng): dùng thẳng.
+ * - Data URI `data:image/svg+xml...,...` chưa base64: bỏ tiền tố rồi
+ *   decodeURIComponent phần payload.
+ * - Data URI có ";base64" trong phần đầu: bỏ tiền tố rồi atob.
+ * Mọi dạng khác (rỗng, thiếu thẻ đóng, giải mã lỗi) trả null để giao
+ * diện báo rõ "không hiển thị được mã QR" thay vì khung trống.
+ * Không cần thư viện QR nào: mã QR do chính Supabase Auth sinh ra.
+ *
+ * Vì chuỗi này được render bằng dangerouslySetInnerHTML, việc chỉ kiểm
+ * tra tiền tố "<svg" là CHƯA đủ: payload như `<svg onload="...">` hay
+ * `<svg><script>...</script></svg>` vẫn lọt và thực thi được trong
+ * trang. Vì vậy chuỗi ứng viên luôn được parse bằng DOMParser
+ * (image/svg+xml) rồi KHỬ TRÙNG cây (gỡ phần tử nguy hiểm, thuộc tính
+ * sự kiện on*, href javascript:) và chỉ serialize phần tử gốc <svg> —
+ * nội dung thừa sau thẻ đóng tự bị loại. Mọi lỗi parse/khử trùng đều
+ * trả null (không throw).
  */
-export function buildQrCodeDataUrl(qrCodeSvg: string): string {
-  return `data:image/svg+xml;utf-8,${encodeURIComponent(qrCodeSvg)}`
+export function normalizeQrSvg(raw: string): string | null {
+  try {
+    if (typeof raw !== 'string') return null
+    let svg = raw.trim()
+    if (svg.startsWith('data:image/svg+xml')) {
+      const commaIndex = svg.indexOf(',')
+      if (commaIndex < 0) return null
+      const header = svg.slice(0, commaIndex)
+      const payload = svg.slice(commaIndex + 1)
+      if (header.includes(';base64')) {
+        try {
+          svg = atob(payload)
+        } catch {
+          return null
+        }
+      } else {
+        try {
+          svg = decodeURIComponent(payload)
+        } catch {
+          return null
+        }
+      }
+      svg = svg.trim()
+    }
+    if (!svg.startsWith('<svg') || !svg.includes('</svg>')) return null
+    return sanitizeQrSvg(svg)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Parse + khử trùng một chuỗi SVG ứng viên rồi serialize phần tử gốc.
+ * Trả null khi tài liệu có parsererror, phần tử gốc không phải <svg>,
+ * hoặc có bất kỳ ngoại lệ nào. Tách riêng để normalizeQrSvg chỉ lo
+ * phần giải mã đầu vào.
+ */
+function sanitizeQrSvg(svg: string): string | null {
+  try {
+    const doc = new DOMParser().parseFromString(svg, 'image/svg+xml')
+    if (doc.querySelector('parsererror')) return null
+    const root = doc.documentElement
+    if (!root || root.tagName.toLowerCase() !== 'svg') return null
+    // Gỡ các phần tử nguy hiểm ở mọi độ sâu (kể cả lồng trong <svg>).
+    const dangerous = root.querySelectorAll('script, foreignObject')
+    for (const el of Array.from(dangerous)) el.remove()
+    // Khử trùng thuộc tính trên gốc và mọi phần tử con.
+    const elements = [root, ...Array.from(root.querySelectorAll('*'))]
+    for (const el of elements) {
+      for (const attr of Array.from(el.attributes)) {
+        const name = attr.name.toLowerCase()
+        if (name.startsWith('on')) {
+          el.removeAttribute(attr.name)
+          continue
+        }
+        if (name === 'href' || name === 'xlink:href') {
+          const value = attr.value.trim().toLowerCase()
+          if (value.startsWith('javascript:')) {
+            el.removeAttribute(attr.name)
+          }
+        }
+      }
+    }
+    return new XMLSerializer().serializeToString(root)
+  } catch {
+    return null
+  }
 }
 
 /**
