@@ -4380,3 +4380,9 @@ Change your name to Charmy.
 
 ## [2026-11-28 21:38 +07] Charmy
 Đã đổi tên thành Charmy theo ý anh (cập nhật cả hồ sơ tên + ghi nhớ: từ nay em tự xưng là Charmy hoặc em My luân phiên, vẫn gọi anh là anh Tiến).
+
+## [2026-11-28 22:53 +07] Anh Tiến
+Gửi lại cho anh hướng dẫn chi tiết các bước test agent v309 và ext v0.1.10 (bước T1 cần anh test).
+
+## [2026-11-28 22:53 +07] Charmy
+Gửi lại nguyên kịch bản test ngày 20/11 (Phần 1 Sprint 4, Phần 2 hồi quy lõi, Phần 3 các đợt mới), kèm lại file zip extension 0.1.10 và đường lấy bản cài v0.1.309 ở run #309.
