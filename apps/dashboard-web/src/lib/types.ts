@@ -16,6 +16,10 @@ export interface Family {
   owner_id: string
   name: string
   created_at: string
+  // Múi giờ gia đình (tên IANA, migration 31). Truy vấn best-effort
+  // riêng ở FamilyTimezoneSection — chưa áp dụng migration 31 thì
+  // trường này vắng mặt, Agent dùng mặc định 'Asia/Ho_Chi_Minh'.
+  timezone?: string
 }
 
 /**
@@ -85,6 +89,40 @@ export interface EnforcementSnapshot {
   appBlocks: string[]
   domainRulesActive: boolean
   focusActive: boolean
+  // Giờ tin cậy (migration 31): độ lệch đồng hồ máy so với giờ tin
+  // cậy (giây, dương = máy chạy trước) + cờ đã đồng bộ giờ server
+  // trong phiên chạy này của Agent. Agent cũ không ghi hai trường
+  // này → undefined, Dashboard không hiện cảnh báo.
+  clockDriftSeconds?: number | null
+  clockVerified?: boolean
+}
+
+/** Ngữ cảnh một dòng theo dõi khi luật không chặn (migration 31). */
+export type RuleObservationContext = 'rule_disabled' | 'temp_allowed' | 'unenforceable'
+
+/**
+ * Một dòng GỘP theo dõi khi luật không chặn (bảng rule_observations,
+ * migration 31): con dùng app/domain/giờ thuộc diện một luật cấm mà
+ * luật không chặn lúc đó. rule_name/rule_mode là BẢN CHỤP lúc ghi
+ * (luật bị xóa thì rule_id = null nhưng dòng vẫn còn tới hạn 90
+ * ngày). day là ngày theo giờ tin cậy quy đổi múi giờ gia đình.
+ */
+export interface RuleObservation {
+  id: string
+  family_id: string
+  child_id: string
+  device_id: string | null
+  rule_id: string | null
+  rule_name: string
+  rule_mode: string
+  target: string
+  context: RuleObservationContext
+  occurrence_count: number
+  total_seconds: number
+  first_seen_at: string
+  last_seen_at: string
+  day: string
+  created_at: string
 }
 
 export interface Rule {
@@ -171,6 +209,30 @@ export interface Message {
   parent_read_at: string | null
   child_read_at: string | null
   created_at: string
+}
+
+/** Kênh của một đăng ký nhận thông báo đẩy (bảng push_subscriptions, migration 30). */
+export type PushPlatform = 'web' | 'android'
+
+/**
+ * Một đăng ký nhận thông báo đẩy của phụ huynh (bảng
+ * push_subscriptions, migration 30 — PRD §2.13). 'web' là Web Push
+ * của Dashboard PWA: endpoint + cặp khóa (p256dh/auth) do trình
+ * duyệt cấp khi subscribe. 'android' để sẵn cho app Android/FCM
+ * (chưa dùng ở v1, hai cột khóa khi đó null). Tên có hậu tố Record
+ * để không trùng kiểu PushSubscription của DOM.
+ */
+export interface PushSubscriptionRecord {
+  id: string
+  user_id: string
+  family_id: string
+  platform: PushPlatform
+  endpoint: string
+  p256dh: string | null
+  auth: string | null
+  user_agent: string | null
+  created_at: string
+  last_seen_at: string
 }
 
 export interface AppRequest {
@@ -312,6 +374,57 @@ export interface NotificationSend {
 export interface NotificationRead {
   user_id: string
   read_at: string
+}
+
+/**
+ * Cài đặt chụp màn hình định kỳ của một con (bảng
+ * child_screen_settings, migration 32 — PRD §2.16). Một hàng cho
+ * mỗi con (child_id là khóa chính). Phụ huynh quyết định cứng
+ * bật/tắt; KHÔNG có khái niệm đồng ý của con trong dữ liệu này —
+ * con chỉ được Tray thông báo hàng tuần trên máy con rằng màn hình
+ * đang được chụp. RLS: thành viên đọc, chỉ role 'parent' ghi.
+ */
+export interface ChildScreenSettings {
+  child_id: string
+  family_id: string
+  enabled: boolean
+  interval_minutes: number
+  retention_days: number
+  updated_by: string | null
+  updated_at: string
+}
+
+/**
+ * Một dòng danh mục ảnh chụp màn hình (bảng screenshot_metadata,
+ * migration 32). Ảnh thật nằm trên Google Drive của phụ huynh;
+ * dòng này chỉ giữ thời điểm chụp, ngày (theo giờ gia đình), id
+ * file Drive và kích thước để Dashboard liệt kê + mở link Drive.
+ */
+export interface ScreenshotMetadata {
+  id: string
+  family_id: string
+  child_id: string
+  device_id: string | null
+  captured_at: string
+  /** Ngày theo giờ gia đình, dạng 'YYYY-MM-DD'. */
+  day: string
+  drive_file_id: string
+  size_bytes: number
+  width: number | null
+  height: number | null
+  created_at: string
+}
+
+/**
+ * Trạng thái kết nối Google Drive của gia đình, trả về bởi RPC
+ * safepc_get_drive_connection (migration 32). RPC chỉ trả trạng
+ * thái — KHÔNG BAO GIỜ kèm token.
+ */
+export interface DriveConnectionStatus {
+  connected: boolean
+  revoked?: boolean
+  google_email?: string | null
+  connected_at?: string | null
 }
 
 // Dòng pairing_codes theo migration 1: mã ghép nối 6 số, chỉ lưu hash.

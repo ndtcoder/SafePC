@@ -21,13 +21,14 @@
   "name": "SafePC",
   "permissions": [
     "declarativeNetRequest",
+    "declarativeNetRequestFeedback",
     "tabs",
     "webNavigation",
     "alarms",
     "storage",
     "nativeMessaging"
   ],
-  "version": "0.1.11",
+  "version": "0.1.14",
   "web_accessible_resources": [
     {
       "matches": [

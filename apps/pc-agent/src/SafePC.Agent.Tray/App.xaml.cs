@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -47,6 +49,8 @@ public partial class App : System.Windows.Application
     private TrayIconManager? _tray;
     private IpcPipeClient? _ipc;
     private ForegroundSampler? _sampler;
+    private ScreenCapturer? _screenCapturer;
+    private ScreenNoticeWindow? _screenNoticeWindow;
     private LocalLogger? _log;
     private LockWindow? _lockWindow;
     private WarningWindow? _warningWindow;
@@ -61,6 +65,9 @@ public partial class App : System.Windows.Application
     private string? _remainingTimeRequestId;
     private TaskCompletionSource<PinVerifyResponsePayload?>? _pinVerifyTcs;
     private string? _pinVerifyRequestId;
+    private TaskCompletionSource<ChatOpenResponsePayload?>? _chatOpenTcs;
+    private string? _chatOpenRequestId;
+    private ChatMessageWindow? _chatMessageWindow;
     private System.Windows.Window? _anchor;
     private Mutex? _singleInstanceMutex;
     private bool _ownsSingleInstanceMutex;
@@ -126,6 +133,11 @@ public partial class App : System.Windows.Application
         _sampler.Start();
         _log.Info("Tray khởi động: bước 4/6 — sampler foreground đã khởi động.");
 
+        // Module chụp màn hình (migration 32): chưa chụp gì cho tới khi
+        // Service báo trạng thái hiệu lực qua IPC — mặc định TẮT.
+        _screenCapturer = new ScreenCapturer(_log);
+        _log.Info("Tray khởi động: module chụp màn hình sẵn sàng (đang tắt, chờ trạng thái từ Service).");
+
         // Cửa sổ neo ẩn (0x0, ngoài màn hình): giữ vòng đời app khi không có
         // cửa sổ nào hiện. KHÔNG dùng làm Owner cho cửa sổ nào nữa — xem ghi
         // chú ở đầu file (log 17/11/2026: Owner là neo khiến cửa sổ con mất
@@ -151,7 +163,7 @@ public partial class App : System.Windows.Application
             _anchor.Show();
             _log.Info("Tray khởi động: bước 5/6 — cửa sổ neo đã hiện.");
 
-            _tray = new TrayIconManager(_log, _anchor, ShowRemainingTime, ShowExtraTime, RequestExit);
+            _tray = new TrayIconManager(_log, _anchor, ShowRemainingTime, OpenChat, ShowExtraTime, RequestExit);
             _log.Info("Tray khởi động: bước 6/6 — tray icon đã tạo.");
         }
         catch (Exception ex)
@@ -599,6 +611,34 @@ public partial class App : System.Windows.Application
                             }
                             break;
 
+                        case IpcMessageTypes.ScreenCaptureState:
+                            ScreenCaptureStatePayload? screenState = message.GetPayload<ScreenCaptureStatePayload>();
+                            if (screenState is not null)
+                            {
+                                try
+                                {
+                                    _screenCapturer?.UpdateState(screenState);
+                                    _tray?.SetScreenStatus(screenState.Enabled ? "Chụp màn hình: đang bật" : "Chụp màn hình: đang tắt");
+                                    if (screenState.Enabled)
+                                    {
+                                        CheckScreenNotice(screenState.ChildId);
+                                    }
+                                }
+                                catch (Exception ex)
+                                {
+                                    _log?.Error("Tray: xử lý trạng thái chụp màn hình lỗi (đã bắt, Tray tiếp tục chạy).", ex);
+                                }
+                            }
+                            break;
+
+                        case IpcMessageTypes.ChatOpenResponse:
+                            ChatOpenResponsePayload? chatResult = message.GetPayload<ChatOpenResponsePayload>();
+                            if (chatResult is not null && chatResult.RequestId == _chatOpenRequestId)
+                            {
+                                _chatOpenTcs?.TrySetResult(chatResult);
+                            }
+                            break;
+
                         case IpcMessageTypes.Lock:
                             LockPayload? lockPayload = message.GetPayload<LockPayload>();
 
@@ -710,6 +750,112 @@ public partial class App : System.Windows.Application
         {
             _log?.Error("Tray: Dispatcher.BeginInvoke cho IPC '" + message.Type + "' lỗi.", ex);
         }
+    }
+
+    /// <summary>Khoảng cách tối thiểu giữa hai lần hiện thông báo minh bạch chụp màn hình cho cùng một con (quyết định 28/11/2026: 1 lần/tuần).</summary>
+    private static readonly TimeSpan ScreenNoticeInterval = TimeSpan.FromDays(7);
+
+    /// <summary>
+    /// File state cục bộ của Tray: mốc đã hiện thông báo minh bạch chụp
+    /// màn hình theo từng con ({child_id: ISO-8601 UTC}). Nằm ở
+    /// LocalApplicationData của PHIÊN này (không lên server, không dùng
+    /// chung giữa các tài khoản Windows) — đúng thiết kế "mốc đã hiện
+    /// theo từng con lưu state cục bộ trên máy".
+    /// </summary>
+    private string ScreenNoticeStatePath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "SafePC", "screen_notice.json");
+
+    /// <summary>
+    /// Kiểm tra thông báo minh bạch chụp màn hình cho con của phiên này
+    /// (chạy trên UI thread): chưa từng hiện cho con đó, hoặc lần hiện
+    /// gần nhất đã ≥ 7 ngày → hiện <see cref="ScreenNoticeWindow"/>. Chỉ
+    /// ghi mốc khi con bấm "Đã hiểu"; đăng nhập lại trong cùng tuần
+    /// không hiện lại (mốc bền trong file). Đang hiện một cửa sổ rồi thì
+    /// không mở thêm. Mọi lỗi file đều bỏ qua mềm (lần trạng thái sau
+    /// kiểm tra lại) — thông báo không bao giờ được làm hỏng Tray.
+    /// </summary>
+    private void CheckScreenNotice(Guid? childId)
+    {
+        if (childId is null)
+        {
+            return;
+        }
+
+        try
+        {
+            if (_screenNoticeWindow is { IsVisible: true })
+            {
+                return;
+            }
+
+            Dictionary<string, string> marks = LoadScreenNoticeMarks();
+            string key = childId.Value.ToString("D");
+            if (marks.TryGetValue(key, out string? lastText)
+                && DateTimeOffset.TryParse(lastText, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out DateTimeOffset lastShown)
+                && DateTimeOffset.UtcNow - lastShown < ScreenNoticeInterval)
+            {
+                return;
+            }
+
+            var window = new ScreenNoticeWindow();
+            window.Closed += (_, _) =>
+            {
+                if (ReferenceEquals(_screenNoticeWindow, window))
+                {
+                    _screenNoticeWindow = null;
+                }
+
+                if (window.Acknowledged)
+                {
+                    try
+                    {
+                        Dictionary<string, string> updated = LoadScreenNoticeMarks();
+                        updated[key] = DateTimeOffset.UtcNow.ToString("o", System.Globalization.CultureInfo.InvariantCulture);
+                        string? directory = Path.GetDirectoryName(ScreenNoticeStatePath);
+                        if (!string.IsNullOrEmpty(directory))
+                        {
+                            Directory.CreateDirectory(directory);
+                        }
+
+                        File.WriteAllText(ScreenNoticeStatePath, JsonSerializer.Serialize(updated));
+                        _log?.Info("Tray: đã ghi mốc thông báo minh bạch chụp màn hình cho con của phiên này (7 ngày mới hiện lại).");
+                    }
+                    catch (Exception ex)
+                    {
+                        _log?.Error("Tray: ghi mốc thông báo chụp màn hình lỗi (lần sau sẽ hiện lại).", ex);
+                    }
+                }
+
+                _log?.Info("Tray: cửa sổ thông báo chụp màn hình đã đóng.");
+            };
+            _screenNoticeWindow = window;
+            window.Show();
+            _log?.Info("Tray: cửa sổ thông báo minh bạch chụp màn hình đã hiện.");
+        }
+        catch (Exception ex)
+        {
+            _log?.Error("Tray: kiểm tra/hiện thông báo chụp màn hình lỗi (đã bắt, Tray tiếp tục chạy).", ex);
+        }
+    }
+
+    /// <summary>Đọc mốc thông báo đã lưu. File thiếu/hỏng thì coi như chưa từng hiện.</summary>
+    private Dictionary<string, string> LoadScreenNoticeMarks()
+    {
+        try
+        {
+            if (File.Exists(ScreenNoticeStatePath))
+            {
+                return JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(ScreenNoticeStatePath))
+                    ?? new Dictionary<string, string>();
+            }
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        {
+            _log?.Warning("Tray: đọc mốc thông báo chụp màn hình lỗi (coi như chưa hiện): " + ex.Message);
+        }
+
+        return new Dictionary<string, string>();
     }
 
     /// <summary>
@@ -827,6 +973,156 @@ public partial class App : System.Windows.Application
         }
     }
 
+    /// <summary>
+    /// Xin Service cấp phiên chat và chờ câu trả lời tối đa 20 giây (Service
+    /// còn phải gọi server cấp token, lâu hơn hỏi/đáp nội bộ 5 giây của
+    /// thời gian còn lại/PIN). Trả về null khi chưa nối Service hoặc quá
+    /// hạn. Không bao giờ throw; không ghi log URL/token.
+    /// </summary>
+    private async Task<ChatOpenResponsePayload?> RequestChatOpenAsync()
+    {
+        if (_ipc is null)
+        {
+            return null;
+        }
+
+        string requestId = Guid.NewGuid().ToString("N");
+        var tcs = new TaskCompletionSource<ChatOpenResponsePayload?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _chatOpenRequestId = requestId;
+        _chatOpenTcs = tcs;
+        try
+        {
+            await _ipc.SendAsync(IpcMessage.Create(
+                IpcMessageTypes.ChatOpenRequest,
+                new ChatOpenRequestPayload(requestId)));
+            Task completed = await Task.WhenAny(tcs.Task, Task.Delay(TimeSpan.FromSeconds(20)));
+            if (completed != tcs.Task)
+            {
+                _log?.Info("Tray: xin phiên chat quá hạn 20 giây.");
+                return null;
+            }
+
+            return await tcs.Task;
+        }
+        catch (Exception ex)
+        {
+            _log?.Error("Tray: xin phiên chat lỗi.", ex);
+            return null;
+        }
+        finally
+        {
+            if (_chatOpenRequestId == requestId)
+            {
+                _chatOpenTcs = null;
+                _chatOpenRequestId = null;
+            }
+        }
+    }
+
+    private void OpenChat()
+    {
+        _log?.Info("Tray: menu — Nhắn tin với bố mẹ (bắt đầu).");
+        // Chạy nền (fire-and-forget): chờ IPC/server không bao giờ được
+        // chặn UI thread (bài học pipe — xem ghi chú ở OnStartup). Thao tác
+        // cửa sổ/trình duyệt ở cuối luồng tự quay về UI thread qua
+        // Dispatcher. OpenChatAsync không bao giờ throw.
+        _ = OpenChatAsync();
+        _log?.Info("Tray: menu — Nhắn tin với bố mẹ (đã xếp luồng nền).");
+    }
+
+    /// <summary>
+    /// Luồng mở chat: hỏi Service → có URL thì mở trình duyệt mặc định tới
+    /// trang chat; lỗi thì hiện hộp thông báo dịch theo mã lỗi của Service.
+    /// Không bao giờ throw và không ghi log URL (URL chứa token phiên).
+    /// </summary>
+    private async Task OpenChatAsync()
+    {
+        try
+        {
+            ChatOpenResponsePayload? response = await RequestChatOpenAsync();
+            if (response is { Ok: true } && !string.IsNullOrWhiteSpace(response.Url))
+            {
+                string chatUrl = response.Url;
+                _log?.Info("Tray: đã nhận URL trang chat từ Service, mở trình duyệt mặc định.");
+                try
+                {
+                    Dispatcher.Invoke(() =>
+                    {
+                        Process.Start(new ProcessStartInfo(chatUrl) { UseShellExecute = true });
+                    });
+                    _log?.Info("Tray: đã mở trang chat trong trình duyệt.");
+                }
+                catch (Exception ex)
+                {
+                    _log?.Error("Tray: mở trình duyệt tới trang chat lỗi.", ex);
+                    ShowChatMessage("Không mở được nhắn tin lúc này, thử lại sau nhé con.");
+                }
+
+                return;
+            }
+
+            string message = response?.Error switch
+            {
+                ChatOpenErrors.NotPaired => "Máy này chưa được ghép nối với hồ sơ con.",
+                ChatOpenErrors.ChatNotEnabled => "Tính năng nhắn tin chưa được bật trên máy chủ. Bố mẹ kiểm tra bản cập nhật SafePC nhé.",
+                _ => "Không mở được nhắn tin lúc này, thử lại sau nhé con.",
+            };
+            _log?.Info("Tray: mở nhắn tin không thành công (mã lỗi: " + (response?.Error ?? "không có trả lời") + ").");
+            ShowChatMessage(message);
+        }
+        catch (Exception ex)
+        {
+            _log?.Error("Tray: luồng mở nhắn tin lỗi (đã bắt, Tray tiếp tục chạy).", ex);
+            ShowChatMessage("Không mở được nhắn tin lúc này, thử lại sau nhé con.");
+        }
+    }
+
+    /// <summary>
+    /// Hiện hộp thông báo nhắn tin (chỉ giữ một cửa sổ: đang hiện thì đưa
+    /// lên trước thay vì mở thêm). Chạy trên UI thread qua Dispatcher; cửa
+    /// sổ là top-level độc lập, không Owner như mọi cửa sổ Tray khác.
+    /// </summary>
+    private void ShowChatMessage(string text)
+    {
+        try
+        {
+            Dispatcher.Invoke(() =>
+            {
+                try
+                {
+                    if (_chatMessageWindow is { IsVisible: true })
+                    {
+                        _chatMessageWindow.Activate();
+                        _log?.Info("Tray: cửa sổ thông báo nhắn tin đã hiện, đưa lên trước.");
+                        return;
+                    }
+
+                    var window = new ChatMessageWindow(text);
+                    window.Closed += (_, _) =>
+                    {
+                        if (ReferenceEquals(_chatMessageWindow, window))
+                        {
+                            _chatMessageWindow = null;
+                        }
+
+                        _log?.Info("Tray: cửa sổ thông báo nhắn tin đã đóng.");
+                    };
+                    _chatMessageWindow = window;
+                    window.Show();
+                    _log?.Info("Tray: cửa sổ thông báo nhắn tin đã hiện.");
+                }
+                catch (Exception ex)
+                {
+                    _log?.Error("Tray: mở cửa sổ thông báo nhắn tin lỗi.", ex);
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            _log?.Error("Tray: Dispatcher.Invoke (thông báo nhắn tin) lỗi.", ex);
+        }
+    }
+
     /// <summary>Định dạng câu trả lời thời gian còn lại thành chuỗi hiển thị cho con.</summary>
     private static string FormatRemainingTime(RemainingTimeResponsePayload? response)
     {
@@ -837,15 +1133,23 @@ public partial class App : System.Windows.Application
 
         // Giờ thưởng đang hiệu lực (ngân hàng giờ): chỉ nêu sự thật là phụ
         // huynh đã thưởng thêm, không khẳng định số phút còn lại hiển thị
-        // chứa nó (số đó có thể bị ràng buộc bởi khung giờ/giờ ngủ). Khi
-        // máy đang khóa thì không hiện — giờ thưởng không mở được khóa.
+        // chứa nó (số đó có thể bị ràng buộc bởi khung giờ/giờ ngủ). Ở
+        // nhánh warn/allow thì nối thẳng vào câu thời gian còn lại.
         string bonusSuffix = response.BonusMinutes is > 0
             ? " Phụ huynh đã thưởng thêm " + response.BonusMinutes.Value + " phút vào giới hạn hôm nay."
             : string.Empty;
 
+        // Nhánh lock: giờ thưởng KHÔNG mở được khóa giờ giấc, nhưng vẫn
+        // phải nói cho con biết giờ thưởng đã được ghi vào giới hạn hôm
+        // nay — trước đây nhánh lock im lặng hẳn nên con tưởng thưởng bị
+        // mất (test máy thật 28/11/2026). Chỉ hiện khi có thưởng thật.
+        string lockBonusSuffix = response.BonusMinutes is > 0
+            ? " Phụ huynh đã thưởng thêm " + response.BonusMinutes.Value + " phút vào giới hạn hôm nay — giờ thưởng không mở khóa giờ giấc."
+            : string.Empty;
+
         return response.Decision switch
         {
-            "lock" => "Máy đang bị khóa." + (string.IsNullOrWhiteSpace(response.Reason) ? string.Empty : " " + response.Reason),
+            "lock" => "Máy đang bị khóa." + (string.IsNullOrWhiteSpace(response.Reason) ? string.Empty : " " + response.Reason) + lockBonusSuffix,
             "warn" => response.MinutesLeft.HasValue
                 ? "Còn lại khoảng " + response.MinutesLeft.Value + " phút trước khi máy khóa." + (string.IsNullOrWhiteSpace(response.Reason) ? string.Empty : " " + response.Reason) + bonusSuffix
                 : "Sắp hết thời gian dùng máy." + (string.IsNullOrWhiteSpace(response.Reason) ? string.Empty : " " + response.Reason) + bonusSuffix,
@@ -1022,6 +1326,15 @@ public partial class App : System.Windows.Application
         try
         {
             _sampler?.Dispose();
+        }
+        catch
+        {
+            // Bỏ qua lỗi khi dọn dẹp lúc thoát.
+        }
+
+        try
+        {
+            _screenCapturer?.Dispose();
         }
         catch
         {

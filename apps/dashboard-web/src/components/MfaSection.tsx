@@ -4,12 +4,12 @@ import { supabase } from '../lib/supabase'
 import { toVietnameseError } from '../lib/format'
 import {
   MFA_CODE_LENGTH,
-  buildQrCodeDataUrl,
   groupMfaSecret,
   isUnverifiedTotpFactor,
   isValidMfaCode,
   isVerifiedTotpFactor,
   normalizeMfaCode,
+  normalizeQrSvg,
   type MfaFactorView,
 } from '../lib/mfa'
 import {
@@ -28,7 +28,9 @@ type Flow = 'idle' | 'enrolling' | 'disabling'
 
 interface PendingEnrollment {
   factorId: string
-  qrCodeSvg: string
+  /** SVG đã chuẩn hóa để render inline; null khi server trả mã QR
+   * không đọc được — giao diện báo rõ và hướng sang nhập tay. */
+  qrSvg: string | null
   secret: string
 }
 
@@ -115,7 +117,7 @@ export default function MfaSection() {
       if (!data?.totp || !data.totp.qr_code || !data.totp.secret) {
         throw new Error('Không nhận được mã QR từ máy chủ. Vui lòng thử lại.')
       }
-      setPending({ factorId: data.id, qrCodeSvg: data.totp.qr_code, secret: data.totp.secret })
+      setPending({ factorId: data.id, qrSvg: normalizeQrSvg(data.totp.qr_code), secret: data.totp.secret })
       setFlow('enrolling')
     } catch (err) {
       setActionError(toVietnameseError(err))
@@ -369,11 +371,20 @@ export default function MfaSection() {
             <li>
               Mở app authenticator trên điện thoại, chọn thêm tài khoản và quét mã QR dưới đây.
               <span className="mt-2 block rounded-lg border border-slate-200 bg-white p-3 text-center">
-                <img
-                  src={buildQrCodeDataUrl(pending.qrCodeSvg)}
-                  alt="Mã QR đăng ký SafePC vào app authenticator"
-                  className="mx-auto h-48 w-48"
-                />
+                {pending.qrSvg ? (
+                  // Render SVG inline (không qua <img src=data:...>):
+                  // ép kích thước 12rem x 12rem bất kể kích thước nội
+                  // tại của SVG server trả.
+                  <div
+                    className="mx-auto h-48 w-48 [&>svg]:block [&>svg]:h-full [&>svg]:w-full"
+                    dangerouslySetInnerHTML={{ __html: pending.qrSvg }}
+                  />
+                ) : (
+                  <span className="block text-sm text-slate-600">
+                    Không hiển thị được mã QR từ máy chủ. Hãy dùng mã bí mật nhập tay ở bước 2 dưới đây —
+                    hiệu quả như quét mã QR.
+                  </span>
+                )}
               </span>
             </li>
             <li>

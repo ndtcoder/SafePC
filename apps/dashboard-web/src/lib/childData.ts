@@ -3,11 +3,15 @@ import type {
   AppUsage,
   AuditLog,
   Child,
+  ChildScreenSettings,
   Command,
   Device,
+  Message,
   NotificationSend,
   PairingCode,
   Rule,
+  RuleObservation,
+  ScreenshotMetadata,
   TimeBankGrant,
   WebVisit,
 } from './types'
@@ -31,10 +35,14 @@ export type ChildDataSectionKey =
   | 'commands'
   | 'app_usage'
   | 'web_visits'
+  | 'rule_observations'
+  | 'messages'
   | 'audit_logs'
   | 'time_bank_grants'
   | 'notification_sends'
   | 'pairing_codes'
+  | 'screen_settings'
+  | 'screenshots'
 
 export const CHILD_DATA_SECTIONS: Array<{
   key: ChildDataSectionKey
@@ -47,10 +55,14 @@ export const CHILD_DATA_SECTIONS: Array<{
   { key: 'commands', label: 'Lệnh', description: 'Lệnh phụ huynh đã gửi xuống máy của con.' },
   { key: 'app_usage', label: 'Lịch sử dùng app', description: 'Thời gian dùng từng app trên máy của con.' },
   { key: 'web_visits', label: 'Lịch sử web', description: 'Tên miền và đường dẫn đã xem (đường dẫn bỏ phần truy vấn, chỉ có từ bản extension mới).' },
+  { key: 'rule_observations', label: 'Quan sát luật không chặn', description: 'Ghi nhận khi con dùng app/website thuộc diện luật lúc luật đang tắt, được cho phép tạm thời hoặc không chặn được (migration 31).' },
+  { key: 'messages', label: 'Tin nhắn', description: 'Tin nhắn hai chiều giữa phụ huynh và con trong kênh nhắn tin của SafePC.' },
   { key: 'audit_logs', label: 'Nhật ký kiểm tra', description: 'Sự kiện can thiệp và thi hành gắn với con.' },
   { key: 'time_bank_grants', label: 'Thưởng giờ', description: 'Lịch sử thưởng / thu hồi giờ của ngân hàng giờ.' },
   { key: 'notification_sends', label: 'Thông báo đã gửi', description: 'Email thông báo đã gửi gắn với con.' },
   { key: 'pairing_codes', label: 'Mã ghép nối', description: 'Mã ghép nối đã tạo cho con (chỉ còn thông tin, không còn mã).' },
+  { key: 'screen_settings', label: 'Cài đặt chụp màn hình', description: 'Cài đặt chụp màn hình định kỳ của con: đang bật/tắt, mức chụp, hạn giữ ảnh (migration 32).' },
+  { key: 'screenshots', label: 'Ảnh chụp màn hình (danh mục)', description: 'Danh mục ảnh chụp màn hình: thời điểm chụp, id file và kích thước. Ảnh thật nằm trên Google Drive của phụ huynh — file xuất chỉ có danh mục kèm id file Drive, không có nội dung ảnh.' },
 ]
 
 export function sectionLabel(key: ChildDataSectionKey): string {
@@ -97,10 +109,14 @@ export interface ChildDataExportInput {
   commands: Command[]
   appUsage: AppUsage[]
   webVisits: WebVisit[]
+  ruleObservations: RuleObservation[]
+  messages: Message[]
   auditLogs: AuditLog[]
   timeBankGrants: TimeBankGrant[]
   notificationSends: NotificationSend[]
   pairingCodes: PairingCode[]
+  screenSettings: ChildScreenSettings[]
+  screenshots: ScreenshotMetadata[]
   truncatedSections: ChildDataSectionKey[]
   unavailableSections: Array<{ section: ChildDataSectionKey; reason: string }>
 }
@@ -109,7 +125,10 @@ const EXCLUDED_NOTES = [
   'device_tokens: hash token của máy — thông tin xác thực, không có giá trị xuất dữ liệu.',
   'devices.exit_pin_hash: hash mã PIN thoát Tray — thông tin xác thực, không xuất.',
   'pairing_codes.code_hash: hash mã ghép nối — mã thô không bao giờ lưu, hash không có giá trị xuất.',
+  'chat_sessions: phiên nhắn tin của con — chứa hash token phiên, là thông tin xác thực, không xuất (như device_tokens).',
   'Dữ liệu cấp gia đình (mẫu quy tắc, lời mời, lịch sử gửi email báo cáo tuần) không thuộc về riêng con nên không có trong file này.',
+  'Ảnh chụp màn hình: file xuất chỉ gồm cài đặt + danh mục (thời điểm, id file Drive, kích thước). File ảnh thật nằm trên Google Drive của phụ huynh — phụ huynh tự tải/xóa trực tiếp trong Drive; SafePC không tải hộ ảnh qua máy chủ.',
+  'Token Google Drive là dữ liệu cấp gia đình (không thuộc riêng con này) và là thông tin xác thực — không có trong file này.',
 ]
 
 /**
@@ -169,10 +188,14 @@ export function buildChildDataExport(input: ChildDataExportInput): ChildDataExpo
       commands: section('commands', input.commands.map(toRow)),
       app_usage: section('app_usage', input.appUsage.map(toRow)),
       web_visits: section('web_visits', input.webVisits.map(toRow)),
+      rule_observations: section('rule_observations', input.ruleObservations.map(toRow)),
+      messages: section('messages', input.messages.map(toRow)),
       audit_logs: section('audit_logs', input.auditLogs.map(toRow)),
       time_bank_grants: section('time_bank_grants', input.timeBankGrants.map(toRow)),
       notification_sends: section('notification_sends', input.notificationSends.map(toRow)),
       pairing_codes: section('pairing_codes', input.pairingCodes.map(sanitizePairingCodeForExport)),
+      screen_settings: section('screen_settings', input.screenSettings.map(toRow)),
+      screenshots: section('screenshots', input.screenshots.map(toRow)),
     },
     excluded: [...EXCLUDED_NOTES],
   }
@@ -243,6 +266,27 @@ export interface ChildDataDeleteCounts {
   audit_logs: number
   notification_sends: number
   pairing_codes: number
+  /**
+   * Số tin nhắn + phiên nhắn tin đã xóa (migration 29). TÙY CHỌN: khi
+   * server chưa áp migration 29, RPC vẫn là bản migration 15 và không
+   * trả hai khóa này — kết quả xóa vẫn hợp lệ, chỉ thiếu hai dòng này.
+   */
+  messages?: number
+  chat_sessions?: number
+  /**
+   * Số dòng quan sát luật đã xóa (migration 31). TÙY CHỌN như hai
+   * khóa trên: server chưa áp migration 31 thì RPC không trả khóa
+   * này.
+   */
+  rule_observations?: number
+  /**
+   * Số hàng cài đặt chụp màn hình + danh mục ảnh đã xóa (migration
+   * 32). TÙY CHỌN như các khóa trên. LƯU Ý: đây chỉ là cài đặt và
+   * DANH MỤC trên máy chủ — file ảnh thật nằm trên Google Drive của
+   * phụ huynh, không thuộc phạm vi xóa của RPC.
+   */
+  screen_settings?: number
+  screenshots?: number
 }
 
 export interface ChildDataDeleteResult {
@@ -266,6 +310,10 @@ const DELETE_COUNT_KEYS: Array<keyof ChildDataDeleteCounts> = [
   'pairing_codes',
 ]
 
+const OPTIONAL_DELETE_COUNT_KEYS: Array<
+  'messages' | 'chat_sessions' | 'rule_observations' | 'screen_settings' | 'screenshots'
+> = ['messages', 'chat_sessions', 'rule_observations', 'screen_settings', 'screenshots']
+
 /** Kiểm tra kết quả RPC có đúng hình dạng không trước khi hiển thị số liệu. */
 export function isChildDataDeleteResult(value: unknown): value is ChildDataDeleteResult {
   if (typeof value !== 'object' || value === null) return false
@@ -274,7 +322,11 @@ export function isChildDataDeleteResult(value: unknown): value is ChildDataDelet
   if (!Array.isArray(v.skipped_missing_tables)) return false
   if (typeof v.deleted !== 'object' || v.deleted === null) return false
   const deleted = v.deleted as Record<string, unknown>
-  return DELETE_COUNT_KEYS.every((k) => typeof deleted[k] === 'number' && Number.isFinite(deleted[k] as number))
+  const isCount = (n: unknown) => typeof n === 'number' && Number.isFinite(n as number)
+  if (!DELETE_COUNT_KEYS.every((k) => isCount(deleted[k]))) return false
+  // Khóa tùy chọn (migration 29): vắng mặt thì thôi, có mặt thì phải
+  // là số hợp lệ — không vì thiếu khóa mà báo kết quả xóa bị hỏng.
+  return OPTIONAL_DELETE_COUNT_KEYS.every((k) => deleted[k] === undefined || isCount(deleted[k]))
 }
 
 /** Nhãn hiển thị cho từng dòng số liệu đã xóa (kể cả device_tokens, mục chỉ có ở kết quả xóa). */
@@ -282,6 +334,8 @@ export function deleteCountLabel(key: keyof ChildDataDeleteCounts): string {
   switch (key) {
     case 'device_tokens':
       return 'Token của máy'
+    case 'chat_sessions':
+      return 'Phiên nhắn tin'
     default:
       return sectionLabel(key as ChildDataSectionKey)
   }

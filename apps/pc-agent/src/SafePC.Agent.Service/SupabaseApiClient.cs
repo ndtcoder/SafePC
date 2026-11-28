@@ -45,6 +45,15 @@ public sealed class HeartbeatResult
     /// </summary>
     [JsonPropertyName("exit_pin_hash")]
     public string? ExitPinHash { get; set; }
+
+    /// <summary>
+    /// Múi giờ gia đình (tên IANA, cột families.timezone — migration 31
+    /// bổ sung vào kết quả heartbeat). Null khi server chưa áp
+    /// migration 31 → Agent giữ mặc định 'Asia/Ho_Chi_Minh' (giờ tin
+    /// cậy, PRD §2.14).
+    /// </summary>
+    [JsonPropertyName("family_timezone")]
+    public string? FamilyTimezone { get; set; }
 }
 
 /// <summary>Trạng thái một lần đẩy cụm từ tìm kiếm lên server (migration 28).</summary>
@@ -72,6 +81,29 @@ public sealed class SearchTermsPushResult
     public int Skipped { get; set; }
 }
 
+/// <summary>Trạng thái một lần đẩy dòng theo dõi luật lên server (migration 31) — cùng ngữ nghĩa <see cref="SearchTermsPushStatus"/>.</summary>
+public enum RuleObservationsPushStatus
+{
+    /// <summary>Server đã nhận batch (kết quả accepted/skipped đi kèm).</summary>
+    Sent,
+
+    /// <summary>Lỗi mạng/server/chưa ghép nối — giữ dữ liệu, chu kỳ sau gửi lại.</summary>
+    Failed,
+
+    /// <summary>RPC chưa có trên server (migration 31 chưa áp — PostgREST trả 404/PGRST202).</summary>
+    RpcMissing,
+}
+
+/// <summary>Kết quả RPC <c>safepc_push_rule_observations</c>: số dòng đã ghi/gộp + số mẫu bị bỏ qua phía server.</summary>
+public sealed class RuleObservationsPushResult
+{
+    [JsonPropertyName("accepted")]
+    public int Accepted { get; set; }
+
+    [JsonPropertyName("skipped")]
+    public int Skipped { get; set; }
+}
+
 /// <summary>Trạng thái một lần xin cấp phiên chat (migration 29).</summary>
 public enum ChatSessionMintStatus
 {
@@ -89,6 +121,45 @@ public enum ChatSessionMintStatus
     /// <summary>Lỗi mạng/server/kết quả không hợp lệ — phía IPC dịch sang
     /// mã lỗi "failed".</summary>
     Failed,
+}
+
+/// <summary>Trạng thái một lần báo tài khoản Windows đã thấy (migration 25).</summary>
+public enum SeenAccountReportStatus
+{
+    /// <summary>Server đã ghi nhận tài khoản (upsert theo device + SID).</summary>
+    Reported,
+
+    /// <summary>Chưa ghép nối máy (chưa có device token) hoặc chưa cấu hình
+    /// Supabase — nơi gọi bỏ qua êm, không coi là lỗi.</summary>
+    NotPaired,
+
+    /// <summary>RPC chưa có trên server (migration 25 chưa áp — PostgREST
+    /// trả 404/PGRST202). Nơi gọi cảnh báo MỘT lần rồi bỏ qua mềm.</summary>
+    RpcMissing,
+
+    /// <summary>Lỗi mạng/server khác — nơi gọi thử lại ở lần hello sau
+    /// (đã có throttle theo SID nên không thành bão).</summary>
+    Failed,
+}
+
+/// <summary>Trạng thái một lần lấy token Drive của phụ huynh (migration 32).</summary>
+public enum DriveTokenFetchStatus
+{
+    /// <summary>Server CÓ token: kết quả <see cref="DriveTokenResult"/> đi kèm dùng được.</summary>
+    HasToken,
+
+    /// <summary>Server KHÔNG còn token: lời gọi RPC thành công (HTTP 200)
+    /// và kết quả là JSON null — phụ huynh chưa kết nối Drive, đã ngắt
+    /// kết nối trên Dashboard (RPC safepc_disconnect_drive xóa hẳn hàng
+    /// token) hoặc token đã bị đánh dấu thu hồi phía server. CHỈ trạng
+    /// thái này mới được phép kết luận "server trống".</summary>
+    ServerEmpty,
+
+    /// <summary>Không đối chiếu được trạng thái server: lỗi mạng, HTTP
+    /// lỗi (gồm 404/PGRST202 khi migration 32 chưa áp), body không đọc
+    /// được, hoặc máy chưa ghép nối/chưa cấu hình. Nơi gọi phải GIỮ
+    /// nguyên trạng thái cục bộ — không được suy ra "server trống".</summary>
+    TransientError,
 }
 
 /// <summary>
@@ -292,6 +363,266 @@ public sealed class SupabaseApiClient
             },
             ct);
         return rules;
+    }
+
+    /// <summary>
+    /// Tải luật CẤM ĐANG TẮT còn bật mặt theo dõi của MỘT con trên máy
+    /// này (migration 31, RPC <c>safepc_fetch_device_monitor_rules</c>)
+    /// — tập luật CHỈ để đối chiếu ghi nhận (PRD §2.15), không bao giờ
+    /// thi hành. <paramref name="childId"/> null = con mặc định của
+    /// máy. Trả về null khi chưa sẵn sàng, lỗi mạng, HOẶC RPC chưa có
+    /// trên server (migration 31 chưa áp — PostgREST trả 404 và
+    /// <see cref="PostRpcAsync{T}"/> gộp thành null): nơi gọi PHẢI giữ
+    /// nguyên cache theo dõi cũ khi nhận null, đúng quy ước của
+    /// <see cref="FetchRulesForChildAsync"/>. Danh sách rỗng (không
+    /// null) nghĩa là server báo con này không có luật tắt nào cần
+    /// theo dõi.
+    /// </summary>
+    public async Task<IReadOnlyList<Rule>?> FetchMonitorRulesAsync(Guid? childId, CancellationToken ct)
+    {
+        if (!TryGetCredentials(out DeviceCredentials? creds, out string? reason))
+        {
+            LogThrottled("not-ready", "Fetch monitor rules bỏ qua: " + reason + ".");
+            return null;
+        }
+
+        List<Rule>? rules = await PostRpcAsync<List<Rule>>(
+            "safepc_fetch_device_monitor_rules",
+            new
+            {
+                p_device_id = creds.DeviceId,
+                p_token_hash = Hashing.HashSecret(creds.Token),
+                p_child_id = childId,
+            },
+            ct);
+        return rules;
+    }
+
+    /// <summary>
+    /// Tải cài đặt chụp màn hình của MỌI hồ sơ con trên máy này (migration
+    /// 32, RPC <c>safepc_fetch_screen_settings</c>): mỗi hàng là
+    /// {child_id, child_name, enabled, interval_minutes, retention_days}.
+    /// Trả về null khi chưa sẵn sàng, lỗi mạng, HOẶC RPC chưa có trên
+    /// server (migration 32 chưa áp — PostgREST trả 404): nơi gọi PHẢI giữ
+    /// nguyên cache cài đặt cũ khi nhận null. Danh sách rỗng (không null)
+    /// nghĩa là máy chưa có cài đặt nào — coi như mọi con đều tắt.
+    /// </summary>
+    public async Task<IReadOnlyList<ScreenSettingsRecord>?> FetchScreenSettingsAsync(CancellationToken ct)
+    {
+        if (!TryGetCredentials(out DeviceCredentials? creds, out string? reason))
+        {
+            LogThrottled("not-ready", "Fetch screen settings bỏ qua: " + reason + ".");
+            return null;
+        }
+
+        List<ScreenSettingsRecord>? settings = await PostRpcAsync<List<ScreenSettingsRecord>>(
+            "safepc_fetch_screen_settings",
+            new
+            {
+                p_device_id = creds.DeviceId,
+                p_token_hash = Hashing.HashSecret(creds.Token),
+            },
+            ct);
+        return settings;
+    }
+
+    /// <summary>
+    /// Đẩy metadata các ảnh chụp màn hình vừa upload lên Drive phụ huynh
+    /// (migration 32, RPC <c>safepc_push_screenshot_meta</c>, tham số
+    /// batch tên <c>p_items</c>). Ảnh thật KHÔNG đi qua đây — chỉ danh
+    /// mục {day, captured_at, drive_file_id, size_bytes, width, height,
+    /// windows_sid}; server suy hồ sơ con TỪNG MẪU qua windows_sid như
+    /// usage (trường child_id trong record chỉ để Service đối chiếu nội
+    /// bộ, RPC không đọc). Trả về true chỉ khi server xác nhận đã nhận;
+    /// nơi gọi chỉ xóa file local SAU khi cả upload Drive lẫn đẩy
+    /// metadata đều thành công.
+    /// </summary>
+    public async Task<bool> PushScreenshotMetaAsync(IReadOnlyList<ScreenshotMetaRecord> records, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(records);
+
+        if (records.Count == 0)
+        {
+            return true;
+        }
+
+        if (!TryGetCredentials(out DeviceCredentials? creds, out string? reason))
+        {
+            LogThrottled("not-ready", "Gửi screenshot meta bỏ qua: " + reason + ". Dữ liệu giữ lại để gửi sau.");
+            return false;
+        }
+
+        JsonElement? result = await PostRpcAsync<JsonElement>(
+            "safepc_push_screenshot_meta",
+            new
+            {
+                p_device_id = creds.DeviceId,
+                p_token_hash = Hashing.HashSecret(creds.Token),
+                p_items = records,
+            },
+            ct);
+        return result.HasValue;
+    }
+
+    /// <summary>
+    /// Xóa metadata ảnh của một con trong một ngày (migration 32, RPC
+    /// <c>safepc_purge_screenshot_meta</c>) — gọi sau khi Service đã xóa
+    /// xong thư mục ngày đó trên Drive trong đợt dọn theo hạn giữ. RPC
+    /// không cần kết quả nên dùng đường no-result (chỉ HTTP 2xx).
+    /// </summary>
+    public async Task<bool> PurgeScreenshotMetaAsync(Guid childId, string day, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(day);
+
+        if (!TryGetCredentials(out DeviceCredentials? creds, out string? reason))
+        {
+            LogThrottled("not-ready", "Purge screenshot meta bỏ qua: " + reason + ".");
+            return false;
+        }
+
+        return await PostRpcNoResultAsync(
+            "safepc_purge_screenshot_meta",
+            new
+            {
+                p_device_id = creds.DeviceId,
+                p_token_hash = Hashing.HashSecret(creds.Token),
+                p_child_id = childId,
+                p_day = day,
+            },
+            ct);
+    }
+
+    /// <summary>
+    /// Lấy bộ token Google Drive của phụ huynh (migration 32, RPC
+    /// <c>safepc_fetch_drive_token</c>): {refresh_token, google_email,
+    /// client_id, client_secret}. Trả về null khi phụ huynh chưa kết nối
+    /// Drive, chưa ghép nối máy, lỗi mạng, hoặc RPC chưa có trên server —
+    /// bản rút gọn của <see cref="FetchDriveTokenExAsync"/> cho nơi gọi
+    /// không cần phân biệt lý do null. KHÔNG bao giờ ghi log bất kỳ
+    /// trường nào của kết quả.
+    /// </summary>
+    public async Task<DriveTokenResult?> FetchDriveTokenAsync(CancellationToken ct)
+    {
+        (DriveTokenFetchStatus status, DriveTokenResult? result) = await FetchDriveTokenExAsync(ct);
+        return status == DriveTokenFetchStatus.HasToken ? result : null;
+    }
+
+    /// <summary>
+    /// Lấy token Drive kèm TRẠNG THÁI 3 ngả (migration 32, đợt cứng hóa
+    /// nhỏ 28/11): <see cref="DriveTokenFetchStatus.ServerEmpty"/> CHỈ
+    /// khi lời gọi RPC thành công (HTTP 200) và kết quả là JSON null;
+    /// mọi lỗi mạng / HTTP lỗi / body không đọc được / chưa ghép nối
+    /// đều là <see cref="DriveTokenFetchStatus.TransientError"/>. Gọi
+    /// HTTP trực tiếp thay vì qua <see cref="PostRpcAsync{T}"/> (vốn gộp
+    /// mọi lý do thành default) vì nơi gọi (DriveUploader đối chiếu
+    /// token với server mỗi 15 phút) chỉ được XÓA token cục bộ khi chắc
+    /// chắn server trống — mất mạng đúng tick đối chiếu mà xóa thì mất
+    /// oan một tick upload và access token còn hạn. KHÔNG bao giờ ghi
+    /// log bất kỳ trường nào của token.
+    /// </summary>
+    public async Task<(DriveTokenFetchStatus Status, DriveTokenResult? Result)> FetchDriveTokenExAsync(
+        CancellationToken ct)
+    {
+        if (!TryGetCredentials(out DeviceCredentials? creds, out string? reason))
+        {
+            LogThrottled("not-ready", "Fetch drive token bỏ qua: " + reason + ".");
+            return (DriveTokenFetchStatus.TransientError, null);
+        }
+
+        const string function = "safepc_fetch_drive_token";
+        string url = _baseUrl + "/rest/v1/rpc/" + function;
+        string json = JsonSerializer.Serialize(new
+        {
+            p_device_id = creds.DeviceId,
+            p_token_hash = Hashing.HashSecret(creds.Token),
+        });
+        using var request = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json"),
+        };
+
+        HttpResponseMessage response;
+        try
+        {
+            response = await _http.SendAsync(request, ct);
+        }
+        catch (HttpRequestException ex)
+        {
+            LogThrottled(function, "Không nối được tới server (" + function + ").", ex);
+            return (DriveTokenFetchStatus.TransientError, null);
+        }
+
+        using (response)
+        {
+            if (!response.IsSuccessStatusCode)
+            {
+                string detail = await TryReadErrorMessageAsync(response, ct);
+                LogThrottled(function, "Server từ chối " + function + " (HTTP " + (int)response.StatusCode + ")" + detail + ".");
+                return (DriveTokenFetchStatus.TransientError, null);
+            }
+
+            string body;
+            try
+            {
+                body = await response.Content.ReadAsStringAsync(ct);
+            }
+            catch (HttpRequestException ex)
+            {
+                LogThrottled(function, "Không đọc được kết quả " + function + ".", ex);
+                return (DriveTokenFetchStatus.TransientError, null);
+            }
+
+            // HTTP 200 + body rỗng hoặc JSON null = RPC chạy được và
+            // server không có token cho gia đình này: trạng thái trống
+            // THẬT, phân biệt dứt khoát với mọi lỗi ở trên.
+            if (string.IsNullOrWhiteSpace(body) || body.Trim() == "null")
+            {
+                return (DriveTokenFetchStatus.ServerEmpty, null);
+            }
+
+            DriveTokenResult? result;
+            try
+            {
+                result = JsonSerializer.Deserialize<DriveTokenResult>(body, JsonOptions);
+            }
+            catch (JsonException ex)
+            {
+                LogThrottled(function, "Không đọc được kết quả " + function + ".", ex);
+                return (DriveTokenFetchStatus.TransientError, null);
+            }
+
+            // Kết quả có hình nhưng thiếu refresh token: không dùng
+            // được và cũng không phải lỗi tạm thời — coi như server
+            // không có token dùng được.
+            return result is null || string.IsNullOrWhiteSpace(result.RefreshToken)
+                ? (DriveTokenFetchStatus.ServerEmpty, null)
+                : (DriveTokenFetchStatus.HasToken, result);
+        }
+    }
+
+    /// <summary>
+    /// Báo server biết kết nối Drive đã mất (migration 32, RPC
+    /// <c>safepc_report_drive_disconnected</c>): gọi khi Google từ chối
+    /// refresh token (invalid_grant) — phụ huynh đã thu hồi quyền hoặc
+    /// token hết hạn. Dashboard đọc trạng thái này để nhắc phụ huynh kết
+    /// nối lại. RPC không cần kết quả nên dùng đường no-result.
+    /// </summary>
+    public async Task<bool> ReportDriveDisconnectedAsync(CancellationToken ct)
+    {
+        if (!TryGetCredentials(out DeviceCredentials? creds, out string? reason))
+        {
+            LogThrottled("not-ready", "Báo drive disconnected bỏ qua: " + reason + ".");
+            return false;
+        }
+
+        return await PostRpcNoResultAsync(
+            "safepc_report_drive_disconnected",
+            new
+            {
+                p_device_id = creds.DeviceId,
+                p_token_hash = Hashing.HashSecret(creds.Token),
+            },
+            ct);
     }
 
     /// <summary>
@@ -532,6 +863,96 @@ public sealed class SupabaseApiClient
     }
 
     /// <summary>
+    /// Gửi một batch dòng theo dõi luật-không-chặn đã gộp phía máy lên
+    /// bảng rule_observations (migration 31, RPC
+    /// <c>safepc_push_rule_observations</c>). Mỗi mẫu mang rule_id +
+    /// bản chụp tên/mode + đối tượng + ngữ cảnh + ngày (giờ tin cậy,
+    /// múi giờ gia đình) + SID để server phân giải con như các RPC
+    /// Sprint 5; server upsert cộng dồn theo (con, ngày, đối tượng,
+    /// ngữ cảnh, tên luật). Cùng mẫu gọi HTTP trực tiếp như
+    /// <see cref="SendSearchTermsAsync"/> để phân biệt RPC chưa áp
+    /// (404/PGRST202) với lỗi thường.
+    /// </summary>
+    public async Task<(RuleObservationsPushStatus Status, RuleObservationsPushResult? Result)> SendRuleObservationsAsync(
+        IReadOnlyList<RuleObservationRecord> records, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(records);
+
+        if (records.Count == 0)
+        {
+            return (RuleObservationsPushStatus.Sent, new RuleObservationsPushResult());
+        }
+
+        if (!TryGetCredentials(out DeviceCredentials? creds, out string? reason))
+        {
+            LogThrottled("not-ready", "Gửi rule observations bỏ qua: " + reason + ". Dữ liệu giữ lại để gửi sau.");
+            return (RuleObservationsPushStatus.Failed, null);
+        }
+
+        const string function = "safepc_push_rule_observations";
+        string url = _baseUrl + "/rest/v1/rpc/" + function;
+        string json = JsonSerializer.Serialize(new
+        {
+            p_device_id = creds.DeviceId,
+            p_token_hash = Hashing.HashSecret(creds.Token),
+            p_observations = records,
+        });
+        using var request = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json"),
+        };
+
+        HttpResponseMessage response;
+        try
+        {
+            response = await _http.SendAsync(request, ct);
+        }
+        catch (HttpRequestException ex)
+        {
+            LogThrottled(function, "Không nối được tới server (" + function + ").", ex);
+            return (RuleObservationsPushStatus.Failed, null);
+        }
+
+        using (response)
+        {
+            if (!response.IsSuccessStatusCode)
+            {
+                string body = string.Empty;
+                try
+                {
+                    body = await response.Content.ReadAsStringAsync(ct);
+                }
+                catch (HttpRequestException)
+                {
+                    // Body lỗi không đọc được: phân loại theo mã HTTP ở dưới.
+                }
+
+                if ((int)response.StatusCode == 404 || body.Contains("PGRST202", StringComparison.Ordinal))
+                {
+                    LogThrottled(function, "RPC " + function + " chưa có trên server (migration 31 chưa áp).");
+                    return (RuleObservationsPushStatus.RpcMissing, null);
+                }
+
+                LogThrottled(function, "Server từ chối " + function + " (HTTP " + (int)response.StatusCode + ").");
+                return (RuleObservationsPushStatus.Failed, null);
+            }
+
+            try
+            {
+                RuleObservationsPushResult? result = await response.Content.ReadFromJsonAsync<RuleObservationsPushResult>(JsonOptions, ct);
+                return result is null
+                    ? (RuleObservationsPushStatus.Failed, null)
+                    : (RuleObservationsPushStatus.Sent, result);
+            }
+            catch (JsonException ex)
+            {
+                LogThrottled(function, "Không đọc được kết quả " + function + ".", ex);
+                return (RuleObservationsPushStatus.Failed, null);
+            }
+        }
+    }
+
+    /// <summary>
     /// Xin server cấp một phiên chat cho con của PHIÊN Tray đang hỏi
     /// (migration 29, RPC <c>safepc_mint_chat_session</c>): Service gọi khi
     /// con bấm "Nhắn tin với bố mẹ" trong menu khay. Server suy ra hồ sơ con
@@ -592,6 +1013,17 @@ public sealed class SupabaseApiClient
                     // Body lỗi không đọc được: phân loại theo mã HTTP ở dưới.
                 }
 
+                // Máy đã ghép nối nhưng CHƯA gắn hồ sơ con nào: server
+                // raise 'device_not_assigned' (migration 29, HTTP 400).
+                // Đây là trạng thái cấu hình cố định — "thử lại sau"
+                // không bao giờ tự khỏi — nên map về NotPaired để Tray
+                // báo đúng câu chưa-ghép-nối-hồ-sơ thay vì Failed chung.
+                if (body.Contains("device_not_assigned", StringComparison.Ordinal))
+                {
+                    LogThrottled(function, "Máy chưa gắn hồ sơ con (device_not_assigned) — không cấp được phiên chat.");
+                    return (ChatSessionMintStatus.NotPaired, null);
+                }
+
                 // Như SendSearchTermsAsync: chỉ 404/PGRST202 mới là "chưa
                 // áp migration 29"; lỗi khác (401/400/5xx) là Failed thường.
                 if ((int)response.StatusCode == 404 || body.Contains("PGRST202", StringComparison.Ordinal))
@@ -622,6 +1054,88 @@ public sealed class SupabaseApiClient
                 LogThrottled(function, "Không đọc được kết quả " + function + ".", ex);
                 return (ChatSessionMintStatus.Failed, null);
             }
+        }
+    }
+
+    /// <summary>
+    /// Báo server một tài khoản Windows mà Tray vừa thấy trên máy này
+    /// (migration 25, RPC <c>safepc_report_seen_account</c>): phía IPC gọi
+    /// mỗi khi một phiên Tray hello (đã throttle theo SID ở phía IPC) để
+    /// Dashboard liệt kê được các tài khoản Windows khi phụ huynh gắn tài
+    /// khoản với hồ sơ con. Server upsert theo (device_id, windows_sid) —
+    /// báo lại chỉ cập nhật username/is_admin/last_seen_at. Giống
+    /// <see cref="SendChatSessionMintAsync"/>, hàm này gọi HTTP trực tiếp
+    /// thay vì qua <see cref="PostRpcAsync{T}"/> vì nơi gọi phải phân biệt
+    /// "RPC chưa áp" (404/PGRST202) với lỗi thường. Không log token: chỉ
+    /// hash của token được gửi đi như mọi RPC thiết bị.
+    /// </summary>
+    public async Task<SeenAccountReportStatus> ReportSeenAccountAsync(
+        string sid, string? username, bool isAdmin, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(sid);
+
+        if (!TryGetCredentials(out DeviceCredentials? creds, out string? reason))
+        {
+            LogThrottled("not-ready", "Báo tài khoản đã thấy bỏ qua: " + reason + ".");
+            return SeenAccountReportStatus.NotPaired;
+        }
+
+        const string function = "safepc_report_seen_account";
+        string url = _baseUrl + "/rest/v1/rpc/" + function;
+        string json = JsonSerializer.Serialize(new
+        {
+            p_device_id = creds.DeviceId,
+            p_token_hash = Hashing.HashSecret(creds.Token),
+            p_windows_sid = sid,
+            p_windows_username = username,
+            p_is_admin = isAdmin,
+        });
+        using var request = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json"),
+        };
+
+        HttpResponseMessage response;
+        try
+        {
+            response = await _http.SendAsync(request, ct);
+        }
+        catch (HttpRequestException ex)
+        {
+            LogThrottled(function, "Không nối được tới server (" + function + ").", ex);
+            return SeenAccountReportStatus.Failed;
+        }
+
+        using (response)
+        {
+            if (!response.IsSuccessStatusCode)
+            {
+                string body = string.Empty;
+                try
+                {
+                    body = await response.Content.ReadAsStringAsync(ct);
+                }
+                catch (HttpRequestException)
+                {
+                    // Body lỗi không đọc được: phân loại theo mã HTTP ở dưới.
+                }
+
+                // Như SendSearchTermsAsync: chỉ 404/PGRST202 mới là "chưa
+                // áp migration 25"; lỗi khác (401/400/5xx) là Failed thường.
+                if ((int)response.StatusCode == 404 || body.Contains("PGRST202", StringComparison.Ordinal))
+                {
+                    LogThrottled(function, "RPC " + function + " chưa có trên server (migration 25 chưa áp).");
+                    return SeenAccountReportStatus.RpcMissing;
+                }
+
+                LogThrottled(function, "Server từ chối " + function + " (HTTP " + (int)response.StatusCode + ").");
+                return SeenAccountReportStatus.Failed;
+            }
+
+            // RPC trả jsonb {device_id, windows_sid, last_seen_at} nhưng
+            // nơi gọi không cần giá trị nào trong đó — HTTP 2xx là đủ xác
+            // nhận server đã upsert (như PostRpcNoResultAsync).
+            return SeenAccountReportStatus.Reported;
         }
     }
 

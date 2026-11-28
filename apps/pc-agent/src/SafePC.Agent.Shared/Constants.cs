@@ -60,6 +60,15 @@ public static class AgentConstants
     /// <summary>Tên Named Pipe cho IPC giữa Service (server) và Tray App (client).</summary>
     public const string IpcPipeName = "SafePCAgentPipe";
 
+    /// <summary>
+    /// Trang chat của con trên Dashboard (tính năng nhắn tin con ↔ phụ huynh,
+    /// migration 29). Service cấp phiên qua RPC rồi dựng URL đầy đủ dạng
+    /// <c>ChatPageUrl + "#t=" + token phiên</c> — token nằm trong fragment
+    /// (sau #) nên không đi qua server khi trình duyệt tải trang; trang tự
+    /// đọc fragment rồi mở kênh chat bằng token đó.
+    /// </summary>
+    public const string ChatPageUrl = "https://safe-pc.vercel.app/nhan-tin";
+
     /// <summary>Kích thước tối đa của một file log local trước khi xoay vòng (10MB, theo docs/03).</summary>
     public const long MaxLogFileBytes = 10L * 1024 * 1024;
 
@@ -79,6 +88,15 @@ public static class AgentConstants
     /// khi mất mạng. Nằm cùng thư mục dữ liệu %ProgramData%\SafePC.
     /// </summary>
     public const string ExitPinHashCacheFileName = "exit_pin_hash.dat";
+
+    /// <summary>
+    /// Tên file lưu bộ token Google Drive của phụ huynh (migration 32):
+    /// refresh token + client id/secret, mã hóa DPAPI + khóa ACL SYSTEM +
+    /// Admins như device_token.dat (xem DriveTokenStore phía Service).
+    /// Nằm cùng thư mục dữ liệu %ProgramData%\SafePC. Token KHÔNG bao giờ
+    /// ghi log.
+    /// </summary>
+    public const string DriveTokenFileName = "drive_token.dat";
 
     /// <summary>Ngưỡng cảnh báo trước khi hết giờ: còn 15/5/1 phút (docs/01-PRD.md mục 2.3).</summary>
     public static readonly int[] WarningThresholdMinutes = { 15, 5, 1 };
@@ -101,6 +119,19 @@ public static class StateKeys
 
     /// <summary>Lần cuối đã gửi sự kiện can thiệp clock_drift lên server (ISO-8601 UTC), để chống spam tối đa 1 lần/giờ.</summary>
     public const string TamperClockDriftLastSent = "tamper_clock_drift_last_sent";
+
+    /// <summary>
+    /// Độ lệch giờ tin cậy tại lần đồng bộ server thành công gần nhất
+    /// (migration 31, PRD §2.14): số mili-giây (server − máy) dạng chuỗi
+    /// nguyên có dấu. Sau khởi động lại chưa có mạng, Service nạp lại
+    /// offset này để giờ thi hành vẫn bám lần đồng bộ cuối (trạng thái
+    /// "chưa kiểm chứng" — xem TrustedClock). Vắng mặt = chưa từng đồng
+    /// bộ trên máy này.
+    /// </summary>
+    public const string TrustedClockOffsetMs = "trusted_clock_offset_ms";
+
+    /// <summary>Múi giờ gia đình (tên IANA) nhận qua heartbeat gần nhất (migration 31); dùng lại sau khởi động lại khi chưa có mạng. Vắng mặt = mặc định Asia/Ho_Chi_Minh.</summary>
+    public const string TrustedClockTimezone = "trusted_clock_timezone";
 
     /// <summary>Lần cuối đã gửi sự kiện can thiệp agent_restart lên server (ISO-8601 UTC), để chống spam tối đa 1 lần/giờ.</summary>
     public const string TamperRestartLastSent = "tamper_restart_last_sent";
@@ -158,4 +189,18 @@ public static class StateKeys
 
     /// <summary>Cờ khóa cưỡng chế của riêng một con: "forced_lock_" + childId dạng "N".</summary>
     public static string ForcedLockForChild(Guid childId) => ForcedLock + "_" + childId.ToString("N");
+
+    // --- Chụp màn hình (migration 32) ---
+
+    /// <summary>Lần cuối đã gửi sự kiện can thiệp drive_disconnected lên server (ISO-8601 UTC), để chống spam tối đa 1 lần/giờ như các tamper event khác.</summary>
+    public const string TamperDriveDisconnectedLastSent = "tamper_drive_disconnected_last_sent";
+
+    /// <summary>Ngày (yyyy-MM-dd theo giờ tin cậy, múi giờ gia đình) lần dọn Drive theo hạn giữ gần nhất — việc dọn chỉ chạy 1 lần/ngày. Vắng mặt = chưa dọn lần nào.</summary>
+    public const string ScreenCleanupDay = "screen_cleanup_day";
+
+    /// <summary>Hash (hex) của refresh token Drive đã bị Google thu hồi (invalid_grant) và đã báo drive_disconnected: fetch lại mà vẫn nhận đúng token này thì KHÔNG thử upload nữa, chờ phụ huynh kết nối lại Drive (token mới khác hẳn). Vắng mặt = không có token bị thu hồi nào đang chờ.</summary>
+    public const string ScreenRevokedDriveTokenHash = "screen_revoked_drive_token_hash";
+
+    /// <summary>Average-hash (hex 32 ký tự, 16x16 grayscale) của ảnh gần nhất ĐÃ upload thành công của một con: "screen_last_hash_" + childId dạng "N". Ảnh mới tương đồng quá ngưỡng thì bỏ upload (khử trùng lặp).</summary>
+    public static string ScreenLastHashForChild(Guid childId) => "screen_last_hash_" + childId.ToString("N");
 }

@@ -90,3 +90,61 @@ export const INVITE_STATUS_LABELS: Record<FamilyInviteDisplayStatus, string> = {
 export function isValidInviteNextPath(next: string): boolean {
   return /^\/moi\/[A-Za-z0-9_-]{43}$/.test(next)
 }
+
+/**
+ * Giữ token lời mời qua vòng đăng nhập/đăng ký bằng sessionStorage.
+ *
+ * Vì sao cần: người được mời mở link /moi/<token> khi chưa đăng nhập sẽ
+ * rời trang đi đăng nhập; nếu phải ĐĂNG KÝ MỚI thì còn qua bước xác minh
+ * email, và link xác minh đưa về /dang-nhap KHÔNG kèm ?next= (trước đợt
+ * sửa 28/11/2026 token mất hẳn ở đây — người được mời đăng ký xong rơi
+ * vào Dashboard của một gia đình rỗng tự tạo, lời mời mãi "chưa chấp
+ * nhận"). AcceptInvitePage lưu token ngay khi mở trang; LoginPage đọc
+ * lại để (a) mang token vào emailRedirectTo khi đăng ký và (b) đưa
+ * người dùng quay về /moi/<token> sau khi đăng nhập thành công.
+ * sessionStorage (không phải localStorage): token tự mất khi đóng tab,
+ * và chỉ sống trong đúng phiên trình duyệt đang nhận lời mời.
+ */
+export const PENDING_INVITE_STORAGE_KEY = 'safepc_pending_invite'
+
+interface PendingInviteRecord {
+  token: string
+  /** Mốc thời điểm lưu (ms epoch) — để truy vết/debug, không dùng để hết hạn. */
+  savedAt: number
+}
+
+/** Lưu token đang chờ chấp nhận. Token sai định dạng thì không lưu. */
+export function savePendingInviteToken(token: string): void {
+  if (!isValidInviteTokenFormat(token)) return
+  try {
+    const record: PendingInviteRecord = { token, savedAt: Date.now() }
+    window.sessionStorage.setItem(PENDING_INVITE_STORAGE_KEY, JSON.stringify(record))
+  } catch {
+    // sessionStorage không dùng được (một số chế độ trình duyệt): bỏ
+    // qua — đường quay lại bằng link lời mời gốc vẫn còn nguyên.
+  }
+}
+
+/** Đọc token đang chờ; null khi không có hoặc bản ghi hỏng/sai định dạng. */
+export function loadPendingInviteToken(): string | null {
+  try {
+    const raw = window.sessionStorage.getItem(PENDING_INVITE_STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<PendingInviteRecord>
+    if (typeof parsed.token === 'string' && isValidInviteTokenFormat(parsed.token)) {
+      return parsed.token
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+/** Xóa token đã lưu (đã chấp nhận xong, hoặc server báo token vô hiệu). */
+export function clearPendingInviteToken(): void {
+  try {
+    window.sessionStorage.removeItem(PENDING_INVITE_STORAGE_KEY)
+  } catch {
+    // Bỏ qua: sessionStorage tự xóa khi đóng tab.
+  }
+}

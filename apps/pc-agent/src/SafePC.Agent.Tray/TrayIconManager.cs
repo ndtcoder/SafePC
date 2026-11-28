@@ -9,7 +9,7 @@ namespace SafePC.Agent.Tray;
 /// Tray icon dùng System.Windows.Forms.NotifyIcon (bật UseWindowsForms, không
 /// cần package ngoài). Menu chuột phải là một cửa sổ WPF thật
 /// (<see cref="TrayMenuWindow"/>), mở bằng tay khi nhận MouseUp chuột phải.
-/// Menu: Xem thời gian còn lại, Xin thêm giờ, Thoát. Thoát yêu cầu mã PIN —
+/// Menu: Xem thời gian còn lại, Nhắn tin với bố mẹ, Xin thêm giờ, Thoát. Thoát yêu cầu mã PIN —
 /// logic PIN nằm ở <see cref="PinDialog"/>.
 ///
 /// Vì sao KHÔNG dùng ContextMenu (cả WinForms lẫn WPF): app này là WPF,
@@ -34,24 +34,32 @@ public sealed class TrayIconManager : IDisposable
     private readonly WinForms.NotifyIcon _icon;
     private readonly System.Windows.Window _anchor;
     private readonly Action _showRemainingTime;
+    private readonly Action _openChat;
     private readonly Action _showExtraTime;
     private readonly Action _requestExit;
     private TrayMenuWindow? _menuWindow;
+
+    // Dòng trạng thái chụp màn hình trong menu (migration 32): App đặt
+    // qua SetScreenStatus mỗi khi Service báo trạng thái mới. Chỉ là
+    // "Chụp màn hình: đang bật/đang tắt" — TUYỆT ĐỐI không kèm tần suất.
+    private volatile string? _screenStatusText;
     private DateTimeOffset _menuClosedAt;
     private DateTimeOffset _menuOpenedAt;
     private bool _disposed;
 
-    public TrayIconManager(LocalLogger log, System.Windows.Window anchor, Action showRemainingTime, Action showExtraTime, Action requestExit)
+    public TrayIconManager(LocalLogger log, System.Windows.Window anchor, Action showRemainingTime, Action openChat, Action showExtraTime, Action requestExit)
     {
         ArgumentNullException.ThrowIfNull(log);
         ArgumentNullException.ThrowIfNull(anchor);
         ArgumentNullException.ThrowIfNull(showRemainingTime);
+        ArgumentNullException.ThrowIfNull(openChat);
         ArgumentNullException.ThrowIfNull(showExtraTime);
         ArgumentNullException.ThrowIfNull(requestExit);
 
         _log = log;
         _anchor = anchor;
         _showRemainingTime = showRemainingTime;
+        _openChat = openChat;
         _showExtraTime = showExtraTime;
         _requestExit = requestExit;
 
@@ -135,7 +143,7 @@ public sealed class TrayIconManager : IDisposable
         {
             CloseMenu();
 
-            var menu = new TrayMenuWindow(_log, _showRemainingTime, _showExtraTime, _requestExit)
+            var menu = new TrayMenuWindow(_log, _showRemainingTime, _openChat, _showExtraTime, _requestExit, _screenStatusText)
             {
                 // KHÔNG đặt Owner: menu là cửa sổ top-level độc lập. Gán Owner
                 // là cửa sổ neo 0x0 + ShowActivated=false đã khiến cửa sổ con
@@ -250,6 +258,9 @@ public sealed class TrayIconManager : IDisposable
 
     [DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    /// <summary>Đặt dòng trạng thái chụp màn hình hiện trong menu lần mở sau (null = không hiện dòng nào). Chỉ nhận câu chữ trạng thái, không tần suất.</summary>
+    public void SetScreenStatus(string? text) => _screenStatusText = text;
 
     /// <summary>Chỉ dùng cho --self-test: mở menu y hệt chuột phải, trả về cửa sổ menu để kiểm tra.</summary>
     internal TrayMenuWindow? OpenMenuForTest()

@@ -12,7 +12,7 @@ export default function PrivacyPolicyPage() {
       <div className="mb-6 flex flex-col items-center gap-2 text-center">
         <img src="/icons/icon.svg" alt="Logo SafePC" className="h-14 w-14" />
         <p className="text-xl font-bold tracking-tight text-slate-900">SafePC</p>
-        <p className="text-sm text-slate-600">Chính sách riêng tư — cập nhật 27/11/2026</p>
+        <p className="text-sm text-slate-600">Chính sách riêng tư — cập nhật 28/11/2026</p>
       </div>
       <div className="space-y-6 rounded-xl border border-slate-200 bg-white p-5 text-sm leading-relaxed text-slate-700 shadow-sm sm:p-6">
         <p>
@@ -49,9 +49,49 @@ export default function PrivacyPolicyPage() {
               bị xóa khi phụ huynh xóa dữ liệu của con.
             </li>
             <li>
+              <strong>Ghi nhận khi luật không chặn</strong> (tên luật do phụ huynh đặt, ứng
+              dụng/trang web/khung giờ thuộc diện luật, số lần và tổng thời lượng, kèm ngữ
+              cảnh luật đang tắt / đang được cho phép tạm thời / không chặn được): cho phụ
+              huynh thấy trong Báo cáo tuần những hoạt động thuộc diện luật mà luật không
+              chặn lúc đó, để biết luật có đang che đúng chỗ cần che hay không. Đây{' '}
+              <strong>không phải loại dữ liệu mới</strong> — SafePC chỉ gắn thêm liên kết tới
+              luật vào dữ liệu sử dụng vốn đã thu ở trên, không thu thêm bất cứ nội dung nào
+              khác. Giữ 90 ngày; có trong file xuất dữ liệu của con và bị xóa khi phụ huynh
+              xóa dữ liệu của con.
+            </li>
+            <li>
               <strong>Quy tắc phụ huynh đặt, trạng thái máy, yêu cầu của con</strong> và quyết
               định của phụ huynh, <strong>sự kiện can thiệp</strong> (đổi giờ hệ thống,
-              Agent/Tray/extension dừng bất thường): chỉ loại sự kiện + thời điểm.
+              Agent/Tray/extension dừng bất thường): chỉ loại sự kiện + thời điểm. Múi giờ
+              gia đình do phụ huynh đặt là một cài đặt của phụ huynh; luật theo giờ được thi
+              hành bằng giờ máy chủ đã đồng bộ quy đổi sang múi giờ đó (giờ tin cậy), nên
+              việc con chỉnh giờ hệ thống hay đổi múi giờ trên máy chỉ tạo sự kiện can thiệp
+              chứ không thay đổi được cách thi hành luật.
+            </li>
+            <li>
+              <strong>Đăng ký thông báo đẩy của phụ huynh</strong> (điểm nhận push trên
+              trình duyệt/thiết bị của phụ huynh + khóa công khai mã hóa của điểm nhận, kèm
+              nền tảng web/Android): gửi thông báo đẩy tới thiết bị của phụ huynh khi con
+              nhắn tin hoặc gửi yêu cầu mới, kể cả khi Dashboard đang đóng. Chỉ có khi phụ
+              huynh tự <strong>bật</strong> công tắc "Thông báo đẩy" trên Dashboard — đây là
+              dữ liệu của <strong>phụ huynh</strong>, không phải của con. Nội dung thông báo
+              đẩy chỉ gồm tên con và đoạn xem trước tối đa 60 ký tự của tin nhắn/yêu cầu mới
+              nhất; nội dung push được mã hóa theo chuẩn Web Push, chỉ thiết bị của phụ
+              huynh giải mã được.
+            </li>
+            <li>
+              <strong>Ảnh chụp màn hình định kỳ — CHỈ khi phụ huynh tự bật cho hồ sơ con</strong>{' '}
+              (mặc định tắt): ảnh toàn bộ màn hình chính của máy con theo mức chụp phụ huynh
+              chọn (1–30 phút). Ảnh được tải thẳng từ máy con lên{' '}
+              <strong>Google Drive riêng của phụ huynh</strong> — SafePC chỉ được quyền thấy
+              các file do chính SafePC tạo ra trong Drive đó (quyền drive.file), ảnh{' '}
+              <strong>không đi qua và không lưu trên máy chủ SafePC</strong>; máy chủ chỉ giữ
+              danh mục thời điểm chụp, kích thước và mã file Drive để phụ huynh xem danh sách.
+              Phụ huynh quyết định bật/tắt và tắt được bất cứ lúc nào; khi tính năng đang bật,
+              máy của con hiện <strong>thông báo hàng tuần</strong> cho con biết màn hình đang
+              được chụp và bố mẹ có quyền xem ảnh. Ảnh có thể chứa nội dung riêng tư con đang
+              xem — vì vậy tính năng chỉ bật sau khi phụ huynh xác nhận đã cân nhắc kỹ ngay
+              trên Dashboard. Xem thêm mục 4 về thời hạn giữ ảnh.
             </li>
             <li>
               <strong>Email phụ huynh, tên hồ sơ con, tên máy</strong>: đăng nhập, phân biệt
@@ -62,10 +102,12 @@ export default function PrivacyPolicyPage() {
         <section>
           <h2 className="mb-2 text-base font-semibold text-slate-900">2. SafePC KHÔNG thu thập</h2>
           <p>
-            Không chụp màn hình, không ghi phím, không đọc nội dung chat/email/file của con,
-            không bật micro, camera, định vị; không tiêu đề cửa sổ, không nội dung trang web,
-            không mật khẩu (mật khẩu do Supabase Auth quản lý); không quảng cáo, không theo
-            dõi hành vi ngoài phạm vi quản lý máy tính trong gia đình.
+            Không ghi phím, không đọc nội dung chat/email/file của con, không bật micro,
+            camera, định vị; không tiêu đề cửa sổ, không nội dung trang web, không mật khẩu
+            (mật khẩu do Supabase Auth quản lý); không quảng cáo, không theo dõi hành vi
+            ngoài phạm vi quản lý máy tính trong gia đình. Ảnh chụp màn hình là{' '}
+            <strong>ngoại lệ duy nhất</strong> và chỉ tồn tại khi phụ huynh chủ động bật
+            theo mục 1 — SafePC không bao giờ tự bật tính năng này.
           </p>
         </section>
         <section>
@@ -99,12 +141,31 @@ export default function PrivacyPolicyPage() {
               cũ hơn mỗi ngày.
             </li>
             <li>
+              <strong>Ghi nhận khi luật không chặn</strong>: giữ <strong>90 ngày</strong>, tự
+              xóa các hàng cũ hơn mỗi ngày.
+            </li>
+            <li>
               <strong>Mẫu dùng ứng dụng</strong>: mẫu chi tiết giữ 7 ngày; số liệu tổng hợp
               theo ngày giữ 90 ngày.
             </li>
             <li>
               <strong>Tin nhắn trong SafePC</strong>: giữ tới khi phụ huynh xóa dữ liệu của
               con (không tự hết hạn theo ngày như lịch sử web).
+            </li>
+            <li>
+              <strong>Ảnh chụp màn hình</strong> (chỉ khi phụ huynh bật): giữ theo hạn phụ
+              huynh chọn — <strong>14 / 30 / 90 / 180 ngày</strong> — trên Google Drive của
+              phụ huynh; quá hạn, máy của con tự xóa ảnh cũ trên Drive khi máy còn online.
+              Danh mục ảnh trên máy chủ SafePC đi cùng hạn giữ đó. Phụ huynh xóa ảnh bất cứ
+              lúc nào trực tiếp trong Drive của mình; xóa dữ liệu của con trên Dashboard xóa
+              cài đặt chụp và danh mục, còn file ảnh trên Drive do phụ huynh tự quản lý.
+            </li>
+            <li>
+              <strong>Đăng ký thông báo đẩy của phụ huynh</strong>: giữ tới khi phụ huynh
+              tắt thông báo đẩy trên Dashboard (xóa ngay khi tắt) hoặc điểm nhận bị dịch vụ
+              push báo đã hết hiệu lực (server tự xóa). Lịch sử đã gửi push (chỉ loại sự
+              kiện + thời điểm, không chứa nội dung tin) giữ theo nhu cầu quản lý của gia
+              đình như nhật ký hoạt động.
             </li>
             <li>
               <strong>Nhật ký hoạt động / sự kiện can thiệp / yêu cầu</strong>: giữ theo nhu

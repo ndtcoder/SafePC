@@ -82,9 +82,49 @@ Trạng thái: đã xây ở cây local ngày 27/11/2026 (migration 29 + Dashboa
 - [x] Backend migration 29: bảng `messages` (RLS: gia đình đọc, phụ huynh tự gửi, con chỉ ghi qua RPC) + bảng `chat_sessions` (token phiên 12 giờ, chỉ lưu hash, không policy cho user thường) + RPC mint/fetch/send/mark_read theo token phiên, RPC phụ huynh mark_read + revoke phiên; mở rộng RPC xóa dữ liệu con (migration 15) thêm messages + chat_sessions.
 - [x] Dashboard: tab "Nhắn tin" trong hồ sơ con (polling 5 giây, trạng thái Đã xem/Đã gửi) + trang chat của con `/nhan-tin` ngoài RequireAuth (chỉ 3 RPC theo token phiên) + mục "Tin nhắn" trong xuất dữ liệu con (phiên nhắn tin không xuất — thông tin xác thực).
 - [x] Cập nhật ranh giới riêng tư: lưu NỘI DUNG tin nhắn của kênh hai chiều trong sản phẩm (cả hai phía đều là người tham gia) — đã ghi vào PRD §2.13, Chính sách riêng tư (trang công khai + docs/09) và AMENDMENTS A-15; ranh giới không đọc nội dung chat ở ứng dụng khác giữ nguyên.
-- [ ] Móc nối Agent: mục mở nhắn tin trong menu khay → Service gọi `safepc_mint_chat_session` bằng token thiết bị (kèm SID của phiên) → mở trình duyệt tới `/nhan-tin#t=<token>` (builder Agent phụ trách).
+- [x] Móc nối Agent: mục mở nhắn tin trong menu khay → Service gọi `safepc_mint_chat_session` bằng token thiết bị (kèm SID của phiên) → mở trình duyệt tới `/nhan-tin#t=<token>` (đã xây xong ở cây local).
 - [ ] Anh chạy tay migration 29 qua SQL Editor — SAU migration 24 (RPC mint cần bảng ánh xạ thiết bị ↔ con của Sprint 5).
 - [ ] Đẩy GitHub cùng đợt sau test v0.1.309 + kiểm chứng trên máy thật (con mở chat từ khay, hai phía nhắn qua lại, trạng thái đã xem khớp, thu hồi phiên thì trang con báo hết hạn).
+
+### Thông báo đẩy cho phụ huynh (anh Tiến yêu cầu 27/11/2026 — BẮT BUỘC cho nhắn tin) 🔨
+
+Trạng thái: v1 cho Web/PWA đã xây ở cây local ngày 27/11/2026 (migration 30 + Edge Function `send-push-notifications` + service worker và công tắc trên Dashboard; harness migration 30 đạt 26/26), CHƯA deploy, CHƯA đẩy GitHub. Chi tiết xem PRD §2.13 và AMENDMENTS A-16. Động cơ: con xin mở chat.zalo.me 4 lần mà phụ huynh không biết vì không mở web/app — push phải tới thiết bị kể cả khi Dashboard đang đóng.
+
+- [x] Backend migration 30: bảng `push_subscriptions` (RLS chỉ chủ sở hữu; `platform` để sẵn 'web'/'android') + cột `messages.push_notified_at` + bảng `push_sends` (unique theo sự kiện × người nhận) + job cron `safepc-push-notifications` mỗi 5 phút.
+- [x] Edge Function `send-push-notifications`: quét tin chat của con (gộp theo con, xem trước ≤60 ký tự cắt ở server) + yêu cầu mới của con (gộp theo con, tối đa 1 push/con/10 phút); kênh độc lập với email; subscription chết (404/410) tự xóa; gửi bằng Web Push (VAPID) qua thư viện `web-push` chạy trong Edge Runtime.
+- [x] Dashboard: service worker `public/sw.js` (sự kiện push + bấm thông báo mở đúng trang chat / trang Yêu cầu; không cache theo thiết kế) + công tắc "Thông báo đẩy" cạnh chuông thông báo ở header (bật: xin quyền + đăng ký subscription; tắt: hủy đăng ký + xóa dòng; thiếu `VITE_VAPID_PUBLIC_KEY` thì disable kèm ghi chú, không crash).
+- [ ] **Anh làm tay — tạo cặp khóa VAPID:** chạy `npx web-push generate-vapid-keys` trên máy của anh, giữ private key ở nơi an toàn (KHÔNG gửi qua chat, KHÔNG đưa vào repo).
+- [ ] **Anh làm tay — đặt secret Supabase** (Edge Functions → Secrets): `VAPID_PUBLIC_KEY` + `VAPID_PRIVATE_KEY` (từ cặp khóa trên) + `VAPID_SUBJECT` = `mailto:admin@ndt.ap.vn`.
+- [ ] **Anh làm tay — đặt biến Vercel** cho project Dashboard: `VITE_VAPID_PUBLIC_KEY` = public key ở trên (Production) rồi Redeploy.
+- [ ] **Anh làm tay — deploy Edge Function** `send-push-notifications` (tắt Verify JWT như 3 function hiện có).
+- [ ] **Anh chạy tay migration 30** qua SQL Editor — SAU migration 29 — và THAY placeholder `<DAT_SECRET_CUA_ANH>` trong lệnh cron bằng WEEKLY_REPORT_SECRET thật trước khi chạy (như migration 11/12).
+- [ ] Kiểm chứng trên điện thoại thật: bật công tắc trên Dashboard (cài PWA lên màn hình chính trên iOS thì mới nhận push), con gửi tin → push tới trong tối đa ~5 phút dù Dashboard đang đóng; bấm push mở đúng tab Nhắn tin.
+- [ ] Android/FCM: để giai đoạn app Android — dùng chung bảng `push_subscriptions` (platform 'android') và cùng Edge Function, chỉ thêm đường gửi FCM.
+
+### Giờ tin cậy + theo dõi khi luật không chặn (anh Tiến yêu cầu 27/11/2026 — ĐÃ XÂY ở cây local 27/11/2026, chờ áp migration 31 + kiểm chứng máy thật) 🔨
+
+Chi tiết thiết kế: PRD §2.14 (giờ tin cậy) + §2.15 (theo dõi luật), AMENDMENTS A-17 + A-18. Hai tính năng độc lập, có thể làm cùng một đợt Agent vì đều đụng tới vòng đánh giá luật và publisher.
+
+**Giờ tin cậy (PRD §2.14):**
+- [x] Cài đặt "Múi giờ gia đình" trên Dashboard (mặc định Asia/Ho_Chi_Minh) + cột cài đặt phía backend (đọc qua đường đồng bộ luật hiện có). — Đã xây: cột `families.timezone` (migration 31), thẻ "Múi giờ gia đình" ở trang Hồ sơ; đường xuống Agent là heartbeat (trường `family_timezone`), không phải đường đồng bộ luật — ít xâm lấn hơn và tới sớm hơn (mỗi 60 giây).
+- [x] Agent: đồng hồ tin cậy = giờ server lần đồng bộ cuối + TickCount64; mọi đánh giá luật theo giờ + ranh giới ngày chuyển sang giờ tin cậy quy đổi múi giờ gia đình. — Đã xây: lớp TrustedClock; vòng tick, thi hành app ngay, handler ghi đè, RuleEngine, ranh giới ngày usage đều dùng giờ tin cậy. Extension vẫn tự đánh giá khung giờ domain bằng giờ trình duyệt (ngoài phạm vi đợt này).
+- [x] Lệch > 120 giây → sự kiện `clock_drift` (đã có) + vẫn thi hành bằng giờ tin cậy; heartbeat báo độ lệch để thẻ thiết bị hiện cảnh báo. — Đã xây: ngưỡng đổi từ 5 phút xuống 120 giây, payload thêm `drift_seconds`; độ lệch + cờ đã-kiểm-chứng đi trong snapshot thi hành (không đổi chữ ký heartbeat), thẻ thiết bị hiện cảnh báo khi lệch > 120 giây.
+- [ ] Kiểm chứng máy thật: chỉnh giờ hệ thống ±, đổi múi giờ Windows, mất mạng qua đêm, khởi động lại khi chưa có mạng.
+
+**Theo dõi khi luật không chặn (PRD §2.15):**
+- [x] Migration 31: bảng `rule_observations` (gộp theo luật/ngày/đối tượng, bản chụp tên + mode của luật, ngữ cảnh rule_disabled/temp_allowed/unenforceable, giữ 90 ngày, RLS đọc theo gia đình) + RPC đẩy theo token thiết bị + bổ sung vào xuất/xóa dữ liệu của con. — Đã viết + harness PGlite m31 đạt 40/40; CHƯA áp lên server.
+- [x] Publisher phát thêm `monitorRules` (luật đang tắt ở dạng chỉ-theo-dõi + luật đang bật để gắn ngữ cảnh tạm-cho-phép); Service đối chiếu mẫu sử dụng đã thu, gộp và đẩy observations. — Đã xây với một điều chỉnh: `monitorRules` chỉ chứa luật ĐANG TẮT; ngữ cảnh tạm-cho-phép được đối chiếu thẳng trên cache thi hành + trạng thái ghi đè (không cần đưa luật đang bật vào monitorRules). Ngữ cảnh `unenforceable` chỉ phát sinh cho trường hợp chắc chắn: lượt web thuộc diện luật chặn domain đang bật trong lúc extension mất dấu theo heartbeat.
+- [x] Dashboard: công tắc "Theo dõi cả khi luật không chặn" trong form luật (mặc định bật), mục mới trong Báo cáo tuần + tóm tắt trên thẻ luật; cập nhật docs/09 + trang Chính sách riêng tư. — Đã xong toàn bộ: công tắc trong form luật, mục "Hoạt động thuộc diện luật đang không chặn" trong Báo cáo tuần, tóm tắt tuần này trên thẻ luật (đợt cứng hóa 28/11/2026), mục xuất dữ liệu con, docs/09 + trang Chính sách riêng tư.
+- [ ] Kiểm chứng máy thật: tắt luật cấm domain rồi vào thử; mở khóa tạm thời rồi dùng app bị cấm; sửa luật giữa chừng (dòng cũ giữ bản chụp cũ); xóa luật (dừng ghi).
+
+### Chụp màn hình định kỳ (anh Tiến quyết TRIỂN KHAI 28/11/2026 — ĐÃ XÂY ở cây local, chờ kiểm chứng máy thật + chờ anh áp migration 32 + tạo OAuth client) 🔨
+
+Chi tiết: PRD §2.16, AMENDMENTS A-19, nghiên cứu nền docs/11 (lưu ý: mô hình triển khai theo quyết định 11:16 của anh Tiến — phụ huynh quyết định cứng, con thông báo 1 lần/tuần không nêu tần suất — KHÁC thiết kế cổng đồng ý trong docs/11).
+
+- [x] Xây ở cây local: migration 32 + chụp/nén/upload Drive trong Agent (mức 1/2/5/10/15/30 phút, tối đa 1280px, JPEG q72, lưu Drive riêng của phụ huynh qua OAuth `drive.file`, giữ mặc định 14 ngày, chọn 14/30/90/180) + cài đặt/xem ảnh trên Dashboard + thông báo hằng tuần cho con trên máy con + Tray luôn hiện trạng thái chụp, không chụp khi màn hình khóa.
+- [ ] **Anh áp migration 32** qua SQL Editor (theo thứ tự sau các migration đang chờ).
+- [ ] **Anh tạo Google OAuth client + đặt secret** để luồng "Kết nối Google Drive" của phụ huynh hoạt động.
+- [ ] Kiểm chứng máy thật: bật chụp → ảnh lên đúng Drive của phụ huynh; thông báo tuần hiện trên máy con; tắt tính năng thì dừng chụp từ lượt kế tiếp; quá hạn giữ thì ảnh bị xóa.
 
 ### Đã phê duyệt 17/11/2026 — thực hiện dần (chi tiết trong PRD §2.8–2.10)
 
@@ -93,7 +133,7 @@ Trạng thái: đã xây ở cây local ngày 27/11/2026 (migration 29 + Dashboa
 - [ ] Thông báo email cho phụ huynh (xin thêm giờ, can thiệp, offline bất thường); push để sau cùng Android.
 - [ ] Nhật ký hoạt động (ai đổi rule, khóa/mở, duyệt yêu cầu).
 - [ ] Ngân hàng giờ (thưởng thêm giờ kèm lý do + lịch sử).
-- [ ] Chặn theo danh mục domain từ danh sách công khai.
+- [x] Chặn theo danh mục domain từ danh sách công khai. — Đợt đầu: 3 nhóm với 54 domain hạt giống (xem PRD §2.8). Đợt 27/11/2026 (cây local): 6 nhóm, 18.339 domain nhập từ StevenBlack (MIT) + UT1 Blocklist (CC BY-SA 4.0) + Block List Project (Unlicense) bằng script tools/import-category-lists; kèm bổ sung từ khóa adult/violence và extension 0.1.12. Chi tiết: docs/10-DATA-SOURCES.md.
 - [ ] Mời phụ huynh thứ hai cùng quản lý.
 - [ ] Xuất dữ liệu + xóa toàn bộ dữ liệu của con.
 - [ ] Chuẩn hóa giao diện (trạng thái rỗng/tải/lỗi/mất mạng) + hướng dẫn lần đầu.
@@ -113,10 +153,11 @@ Trạng thái: đã xây ở cây local ngày 27/11/2026 (migration 29 + Dashboa
 - [ ] 7 mục nội dung: tổng quan so với tuần trước, giờ theo ngày kèm giới hạn, top 5 app/domain, số lần thi hành, yêu cầu xin giờ, cảnh báo, gợi ý tự động.
 - [ ] Xuất PDF để sau.
 
-### Giai đoạn 2 — Android cho phụ huynh ⏳
-- [ ] Tính năng nâng cao đã chốt ngày 17/11/2026 — sẵn sàng thảo luận khi bắt đầu.
-- [ ] Capacitor wrapper, push notification, màn hình nhanh (khóa/mở, duyệt yêu cầu).
-- [ ] Build APK thử nghiệm, sau đó AAB lên Play Console (khi anh Tiến sẵn sàng, phí đăng ký Play Console 25 USD một lần — ngoài phạm vi free, để sau).
+### Giai đoạn 2 — App điện thoại (hướng đã chốt lại theo AMENDMENTS A-20 ngày 28/11/2026) ⏳
+Chi tiết nghiên cứu: docs/12-RESEARCH-MOBILE-APPS.md — lộ trình trong tài liệu đó được điều chỉnh theo A-20: CHỈ DÙNG FREE (mất phí thì bỏ), bỏ giai đoạn app iPhone cho con + bỏ phát hành qua cửa hàng.
+- [ ] App phụ huynh: Android có thể đóng gói Capacitor khi cần; trên iPhone dùng PWA hiện tại (KHÔNG mua Apple Developer 99 USD/năm, không lên App Store).
+- [ ] App con Android: phát hành bằng file APK cài trực tiếp (KHÔNG mua Play Console 25 USD, không qua Play Store), 2 chế độ cài cho phụ huynh chọn — cài thường (không reset máy, khóa mềm) và Device Owner (reset máy, khóa cứng).
+- [ ] Thiết bị đích trước mắt của gia đình: Xiaomi Redmi 10C + Samsung Galaxy S8 (đều Android).
 
 ## Quy trình làm việc chung (áp cho mọi app của anh Tiến)
 

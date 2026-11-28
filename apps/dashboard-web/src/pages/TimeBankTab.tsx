@@ -165,21 +165,17 @@ export default function TimeBankTab({ childId, childName }: { childId: string; c
     if (Number.isInteger(parsed)) setMinutes(parsed)
   }
 
-  // TODO (Sprint 5, migration 26 — CHƯA LÀM, cần migration mới, ngoài
-  // phạm vi đợt Dashboard): RPC safepc_grant_time_bank / safepc_void_time_bank_grant
-  // (migration 13) chưa biết Sprint 5 — insert commands KHÔNG có child_id
-  // và chỉ nhắm máy có d.child_id = p_child_id, nên con chỉ-gắn trên máy
-  // chung không nhận được giờ thưởng (devices_notified đếm thiếu), và bước
-  // kiểm tra "ghi đè mới nhất" ở void không lọc child_id nên có thể GIỮ
-  // LẠI oan lệnh hủy: ghi đè mới nhất trên máy chung thuộc con khác thì
-  // void không gửi cancel, bonus của con bị thu hồi vẫn còn hiệu lực trên
-  // máy chung tới hết ngày (không phải hủy nhầm bonus của con khác).
-  // insert child_id = p_child_id; tập máy đích = d.child_id = p_child_id
-  // UNION device_child_accounts.child_id = p_child_id; bước kiểm tra ở
-  // void thêm điều kiện (child_id = v_grant.child_id OR child_id IS NULL).
-  // Tới khi đó, tab này đã đếm đúng máy (mặc định + gắn thêm) và hiện
-  // ghi chú cảnh báo ở trên; đừng xóa ghi chú đó trước khi migration 26
-  // được áp dụng.
+  // Migration 26 ĐÃ VIẾT (backend/supabase/migrations/
+  // 20261121110000_sprint5_time_bank_child_scope.sql) theo đúng thiết
+  // kế TODO cũ ở đây: hai RPC safepc_grant_time_bank /
+  // safepc_void_time_bank_grant (migration 13) được CREATE OR REPLACE
+  // để (1) lệnh insert mang child_id = p_child_id, (2) tập máy đích =
+  // d.child_id = p_child_id UNION device_child_accounts.child_id =
+  // p_child_id, (3) bước kiểm tra "ghi đè mới nhất" ở void thêm điều
+  // kiện (child_id = v_grant.child_id OR child_id IS NULL). Chữ ký RPC
+  // không đổi nên lời gọi ở tab này không phải sửa. Ghi chú cảnh báo
+  // trên giao diện ("cần migration 26") GIỮ NGUYÊN tới khi migration
+  // 26 được ÁP thật trên server — file đã viết không đồng nghĩa đã áp.
   const handleGrant = async () => {
     if (!supabase || !user) return
     const trimmedReason = reason.trim()
@@ -216,7 +212,8 @@ export default function TimeBankTab({ childId, childName }: { childId: string; c
                 : '')
             : deviceCount > 0
               ? ' — đã ghi sổ nhưng lệnh chưa tới máy chung của con (máy chỉ-gắn chưa nhận được, cần migration 26).'
-              : ' — con chưa có máy nào nên chưa gửi lệnh tới máy nào.'),
+              : ' — con chưa có máy nào nên chưa gửi lệnh tới máy nào.') +
+          ' Giờ thưởng chỉ cộng vào giới hạn giờ dùng trong ngày, không mở khóa giờ ngủ/khung giờ — muốn mở máy ngay khi con đang bị khóa giờ giấc, dùng “Mở khóa tạm thời” ở trang Thiết bị.',
       )
       setReason('')
       await load()
@@ -291,7 +288,9 @@ export default function TimeBankTab({ childId, childName }: { childId: string; c
             : 'Thưởng thêm phút để cộng vào giới hạn giờ hôm nay của con. Phút thưởng không cộng dồn qua ngày — hết ngày là hết.'}
         </p>
         <p className="mt-2 text-sm text-slate-600">
-          Con thấy giờ thưởng của mình trong mục “Xem thời gian còn lại” ở biểu tượng SafePC trên máy.
+          Khi máy không bị khóa theo giờ giấc, con thấy giờ thưởng của mình trong mục “Xem thời gian còn
+          lại” ở biểu tượng SafePC trên máy. Nếu máy đang bị khóa theo giờ giấc (giờ ngủ, ngoài khung giờ)
+          thì giờ thưởng vẫn được ghi nhận nhưng không làm máy mở ra — xem lưu ý ở mục thưởng bên dưới.
         </p>
       </Card>
 
@@ -341,6 +340,11 @@ export default function TimeBankTab({ childId, childName }: { childId: string; c
             />
           </Field>
 
+          <p className="text-sm text-slate-600">
+            Lưu ý: giờ thưởng chỉ cộng vào <strong>giới hạn giờ dùng trong ngày</strong>, KHÔNG mở khóa
+            giờ ngủ hay khung giờ. Nếu con đang bị khóa theo giờ giấc và bạn muốn mở máy ngay, hãy dùng
+            “Mở khóa tạm thời” ở trang Thiết bị.
+          </p>
           <p className="text-sm text-slate-600">
             Nhiều lần thưởng trong ngày sẽ cộng dồn với nhau. Lệnh sẽ gửi tới {deviceCount} máy của con
             {deviceCount === 0
