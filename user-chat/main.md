@@ -4413,3 +4413,9 @@ Anh đã chạy xong migration 33, chạy lại migration 30 với WEEKLY_REPORT
 
 ## [2026-11-29 10:19 +07] Charmy
 Đã ghi nhận: M33 đã áp + M30 chạy lại bằng secret thật (cron push hết nguy cơ 401); quy tắc mới — bản build tiếp theo là dãy 0.2.<số run CI>, chỉ build khi anh yêu cầu hoặc cần bản test máy thật (lần build đó em sửa CI stamping 0.1→0.2). Gửi kịch bản test v0.1.385 + extension 0.1.14 gồm 4 phần: chuẩn bị/nâng cấp; kiểm lại 4 lỗi cũ (ngân hàng giờ 3 tình huống, nút xin mở trang, QR MFA, mời PH2 bằng tài khoản vợ); tính năng mới lên production (Zalo theo danh mục, nhắn tin 2 chiều, giờ tin cậy, theo dõi luật, tab chụp màn hình — chỉ kiểm giao diện vì chưa nối Drive); hồi quy nhanh (từ khóa tìm kiếm, đa phiên Sprint 5, lõi Sprint 4). Anh báo lại theo số mục, lỗi thì kèm ảnh/log.
+
+## [2026-11-30 08:10 +07] Anh Tiến
+Báo cáo tuần SafePC gửi mail đúng 7h sáng nay. OK
+
+## [2026-11-30 08:10 +07] Charmy
+Xác nhận mốc T-003 đóng: email báo cáo tuần tự động lần đầu tới đúng 07:00 sáng thứ Hai 30/11/2026; từ nay thư đi đều mỗi sáng thứ Hai 07:00. Đã ghi vào bộ nhớ và đang cập nhật SafePC tracker (bỏ mục migration 33 + email đầu tiên khỏi danh sách chờ; còn chờ anh: test máy thật v0.1.385 + ext 0.1.14, kích hoạt push VAPID, kích hoạt chụp màn hình OAuth, GitHub 2FA trước 04/01/2027).
