@@ -4431,3 +4431,6 @@ Anh không tìm thấy phần gắn tài khoản trên dashboard (gửi ảnh to
 
 ## [2026-11-30 09:15 +07] Charmy
 Nhận lỗi: hướng dẫn trước chưa đúng — em truy code và tìm ra LỖI THẬT: form gắn tài khoản (ô chọn hồ sơ + ô chọn tài khoản Windows + nút "Gắn tài khoản với con") chỉ hiện khi còn con CHƯA là con đích của máy; hồ sơ mặc định luôn là con đích nên form bị ẩn đúng trường hợp này, trong khi cảnh báo vẫn hiện và chỉ "ở trên" → ngõ cụt. Đang sửa ngay trên develop: cho gắn tài khoản với cả hồ sơ mặc định + hiện ánh xạ của con mặc định kèm nút Gỡ; review độc lập → đẩy develop → kiểm chứng Preview → trình anh duyệt merge main. Chỉ sửa web Dashboard, không cần cài lại Agent.
+
+## [2026-11-30 09:36 +07] Charmy
+Đã sửa xong lỗi form gắn tài khoản + review độc lập APPROVED + đẩy develop (commit f63c585, 1 file DevicesPage.tsx). Kiểm chứng Preview vướng cấu hình cũ: env Supabase trên Vercel chỉ đặt cho Production → đã bổ sung cho Preview (đối chiếu khớp giá trị) + redeploy. Anh đã nhập đăng nhập Preview qua thẻ bảo mật; kiểm chứng trên Preview ĐẠT: form gắn tài khoản ĐÃ HIỆN (Hồ sơ con chọn sẵn Diệu Linh, Tài khoản Windows chọn sẵn DESKTOP-29JIBOP\Dieu Linh, nút "Gắn tài khoản với con" bấm được). Trình anh duyệt merge develop → main.
