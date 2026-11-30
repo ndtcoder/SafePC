@@ -4452,3 +4452,30 @@ Lần sau em không cần share tracker public nữa (SafePC + MyHome). Cứ g�
 
 ## [2026-11-30 18:48 +07] Charmy
 Đã ghi nhớ quy tắc mới (thay quy tắc ban sáng 30/11): không chia sẻ lại tracker ra link công khai nữa; cập nhật tracker thì chỉ gửi thẻ ở khung chat tương ứng. Link công khai đã xuất bản giữ nguyên trạng.
+
+## [2026-11-30 22:38 +07] Anh Tiến
+Test tiếp v385: 1.5 QR MFA vẫn chưa hiện (ảnh chụp màn hình thẻ Bảo mật tài khoản, QR báo "Không hiển thị được mã QR từ máy chủ", chỉ còn mã nhập tay). 1.6 Mời phụ huynh thứ 2: đã hoạt động. Ghi chú thêm: khi chuyển focus sang cửa sổ/tab khác rồi quay lại tab SafePC thì luôn bị refresh — rất bất tiện, load lại mất thời gian; đang tạo mã kết nối, QR hay edit rule mà quay lại bị refresh thì rất phiền.
+
+## [2026-11-30 22:38 +07] Charmy
+Đã ghi nhận 1.6 HOẠT ĐỘNG vào MEMORY. Chẩn đoán tại chỗ: (1.5) SVG QR của Supabase mở đầu bằng khai báo XML <?xml ...?> nên bị kiểm tra startsWith('<svg') trong normalizeQrSvg loại oan → rơi vào dự phòng nhập tay; (khiếu nại refresh) listener auth đặt AAL về null ở mọi SIGNED_IN phát lại khi quay lại tab, cổng fail-closed gỡ toàn bộ cây trang rồi dựng lại → mất state đang làm dở. Đã giao builder sửa 2 file (lib/mfa.ts + context/AuthContext.tsx) kèm harness tái hiện lỗi QR, sau đó review độc lập, đẩy develop + kiểm chứng Preview rồi trình anh duyệt merge main. Nhắc nhẹ: mã bí mật trong ảnh là của lần đăng ký dở — nên hủy lần đó và tạo mới sau khi QR sửa xong.
+
+## [2026-11-30 22:44 +07] Anh Tiến
+Phần ghép nối user Windows có vấn đề: sau khi ghép nối thành công thì chữ vàng mất, nhưng lại mất kết nối thực sự với máy của con — Dashboard báo máy không online dù máy con đang bật và bị khóa, dù đã mở khóa máy con, đúng user DESKTOP-29JIBOP\Dieu Linh (S-1-5-21-379…142-1002). (Kèm 2 ảnh: thẻ máy hiện "Hoạt động gần nhất: Vừa xong", ảnh thi hành "cập nhật 13 giờ trước — chưa phân biệt được con nào"; lệnh mở khóa tạm thời gửi 22:38 ở trạng thái "Sẽ áp dụng khi Diệu Linh đăng nhập trên máy này (lệnh đang chờ vì con chưa active)".)
+
+## [2026-11-30 22:44 +07] Charmy
+Đọc ảnh: gắn kết đã ghi đúng phía server (dòng gắn + nút Gỡ hiện rõ), heartbeat tầng máy vẫn sống ("Vừa xong"), nhưng tầng theo-con không nhận ra phiên của Diệu Linh là đang active → lệnh mở khóa bị hoãn vô hạn và ảnh thi hành đứng im từ ~09:44 sáng. Đã mở điều tra truy đường đi của ánh xạ tài khoản từ DB xuống Agent (Agent học ánh xạ khi nào, gán phiên theo SID ra sao, điều kiện hoãn lệnh) để tìm nguyên nhân gốc trước khi sửa.
+
+## [2026-11-30 22:50 +07] Charmy
+Chẩn đoán xong lỗi gắn tài khoản: "vách đá ánh xạ" — cả ngày máy chạy nhờ nhánh fallback (chưa có ánh xạ nào thì phiên Standard = con mặc định). Ngay khi ánh xạ đầu tiên được nạp (≤60s sau cú gắn 18:45), fallback tắt, phân giải đòi khớp SID chính xác; không khớp → UnmappedStandard → tick thi hành bị bỏ qua, lệnh mở khóa 22:38 bị hoãn vô hạn, ảnh thi hành đóng băng ở 09:44, heartbeat vẫn sống nên máy hiện online. Cách xử lý ngay tối nay: bấm Gỡ hàng ánh xạ của Diệu Linh (cô bé là con mặc định của máy nên hàng này dư thừa cho phân giải) → ≤60s sau fallback trở lại → lệnh mở khóa đang chờ được áp trong ~15s; khung vàng có thể hiện lại nhưng máy vẫn được quản lý như buổi sáng. Sửa triệt để ở Agent (làm mềm vách đá khi máy chỉ có một con + thêm log SID) sẽ vào bản build 0.2.x khi anh yêu cầu. Song song: đợt sửa QR + tự refresh đã đẩy develop (head cc72435), Preview Ready, trình anh duyệt merge main.
+
+## [2026-11-30 22:50 +07] Anh Tiến
+Gửi 2 file log (Service + Tray) từ lúc cài v385.
+
+## [2026-11-30 22:52 +07] Charmy
+Phân tích log xong — ĐÍNH CHÍNH chẩn đoán trước: nguyên nhân đang hoạt động KHÔNG phải vách đá ánh xạ. Log Service cho thấy lời gọi WTSGetActiveConsoleSessionId lỗi ngay từ 09:05 lúc Service khởi động ("trả 0xFFFFFFFF, GetLastError=-1", đúng 1 lần cả ngày; -1 là sentinel nhánh catch — hàm thuộc kernel32.dll nhưng code khai wtsapi32.dll) → phân giải phiên kẹt NoSessionInfo cả ngày: tick vẫn thi hành luật con mặc định (Lock, đếm 91 phút) nhưng cổng lệnh đòi Active nên mọi lệnh mở khóa bị hoãn — kể cả 2 lệnh buổi sáng trước khi gắn tài khoản. Tray của con admin=False + có SID (loại trừ AdminExempt); tick tối vẫn chạy (loại trừ UnmappedStandard cho tối nay). Hệ quả: Gỡ ánh xạ KHÔNG chữa được — cách mở khóa ngay là nhập PIN phụ huynh trên màn hình khóa tại máy con; anh KHÔNG cần Gỡ nữa. Đã mở rộng phạm vi builder Agent (thêm sửa DllImport kernel32 + log ngoại lệ + xét cổng lệnh NoSessionInfo). Anh duyệt merge Dashboard (QR + refresh) lúc 22:51 — đang tạo PR develop → main.
+
+## [2026-11-30 22:55 +07] Charmy
+Builder Agent báo cáo: nguyên nhân gốc XÁC NHẬN bằng tài liệu Microsoft Learn — WTSGetActiveConsoleSessionId thuộc Kernel32.dll, code khai wtsapi32.dll (AgentWorker.cs:337) → EntryPointNotFoundException mọi lần gọi → NoSessionInfo vĩnh viễn. Phát hiện cộng thêm: ScreenCapturer.cs cũng khai sai y hệt → mọi lượt chụp màn hình trước nay đều bị bỏ qua lặng lẽ. Đã sửa cả gói: kernel32 + log loại ngoại lệ, làm mềm vách đá, cổng lệnh NoSessionInfo cho con mặc định, thêm log chẩn đoán; harness 27/27 PASS, build local 0 lỗi. Đang review độc lập; build 0.2.x chờ anh ra lệnh.
+
+## [2026-11-30 23:00 +07] Charmy
+PR #3 đã merge: main dacea07 (cha 09eb9eb + cc72435), checks 8 thành công/2 bỏ qua, CI run #391 xanh (build-agent bỏ qua đúng vì không đụng pc-agent), production Ready (deployment safe-1561pyb0w). Đợt sửa QR MFA + tự refresh khi quay lại tab đã live trên production — chờ anh test lại 1.5 (hủy lần đăng ký dở có mã bí mật đã lộ, tạo mới quét QR).
