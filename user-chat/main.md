@@ -4434,3 +4434,9 @@ Nhận lỗi: hướng dẫn trước chưa đúng — em truy code và tìm ra 
 
 ## [2026-11-30 09:36 +07] Charmy
 Đã sửa xong lỗi form gắn tài khoản + review độc lập APPROVED + đẩy develop (commit f63c585, 1 file DevicesPage.tsx). Kiểm chứng Preview vướng cấu hình cũ: env Supabase trên Vercel chỉ đặt cho Production → đã bổ sung cho Preview (đối chiếu khớp giá trị) + redeploy. Anh đã nhập đăng nhập Preview qua thẻ bảo mật; kiểm chứng trên Preview ĐẠT: form gắn tài khoản ĐÃ HIỆN (Hồ sơ con chọn sẵn Diệu Linh, Tài khoản Windows chọn sẵn DESKTOP-29JIBOP\Dieu Linh, nút "Gắn tài khoản với con" bấm được). Trình anh duyệt merge develop → main.
+
+## [2026-11-30 10:33 +07] Anh Tiến
+Merge lên main ngay
+
+## [2026-11-30 10:37 +07] Charmy
+ĐÃ MERGE: PR #2 (develop → main), checks đạt hết, commit merge 09eb9eb; production Vercel Ready; kiểm chứng thật trên safe-pc.vercel.app: form gắn tài khoản ĐÃ HIỆN trên production (chỉ xem, không bấm — để anh tự gắn). Đã ghi MEMORY + cập nhật SafePC tracker bản 4; chia sẻ lại link công khai đang chờ anh duyệt thẻ phê duyệt.
