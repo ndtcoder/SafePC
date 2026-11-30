@@ -4440,3 +4440,9 @@ Merge lên main ngay
 
 ## [2026-11-30 10:37 +07] Charmy
 ĐÃ MERGE: PR #2 (develop → main), checks đạt hết, commit merge 09eb9eb; production Vercel Ready; kiểm chứng thật trên safe-pc.vercel.app: form gắn tài khoản ĐÃ HIỆN trên production (chỉ xem, không bấm — để anh tự gắn). Đã ghi MEMORY + cập nhật SafePC tracker bản 4; chia sẻ lại link công khai đang chờ anh duyệt thẻ phê duyệt.
+
+## [2026-11-30 18:45 +07] Anh Tiến
+Anh gắn rồi, khung vàng đã hết.
+
+## [2026-11-30 18:45 +07] Charmy
+Xác nhận: tài khoản Windows của Diệu Linh đã gắn xong với hồ sơ con — máy đã áp quy tắc + tính giờ cho con từ tối nay. Đã ghi MEMORY và cập nhật SafePC tracker (bước gắn tài khoản đánh dấu xong; còn 7 mục test còn lại của kịch bản v0.1.385 chờ anh test tiếp).
