@@ -655,14 +655,14 @@ export default function DevicesPage({ childIdFilter }: { childIdFilter?: string 
 
   const handleLinkChildAccount = async (device: Device) => {
     if (!supabase || !user || !family) return
-    // Mặc định: con chưa gắn đầu tiên + tài khoản đã thấy nhưng chưa gắn
-    // đầu tiên (ô chọn trong thẻ máy cũng dùng cùng mặc định này).
+    // Mặc định: hồ sơ con đầu tiên (mọi con đều gắn được, kể cả con
+    // mặc định của máy — khớp danh sách ô chọn trong thẻ máy) + tài
+    // khoản đã thấy nhưng chưa gắn đầu tiên (ô chọn cũng dùng cùng
+    // mặc định này).
     const linkableChildIds = (childIdFilter
       ? children.filter((c) => c.id === childIdFilter)
       : children
-    )
-      .map((c) => c.id)
-      .filter((id) => !targetChildrenForDevice(device, childAccounts).includes(id))
+    ).map((c) => c.id)
     const unmapped = unmappedSeenAccountsForDevice(device.id, seenAccounts, childAccounts)
     const childId = linkChildIdByDevice[device.id] ?? linkableChildIds[0] ?? ''
     const sid = linkSidByDevice[device.id] ?? unmapped[0]?.windows_sid ?? ''
@@ -1030,18 +1030,20 @@ export default function DevicesPage({ childIdFilter }: { childIdFilter?: string 
                 const pendingCommandsForDevice = overrideCommands.filter(
                   (c) => c.device_id === device.id && c.status === 'pending',
                 )
-                // Lựa chọn cho form gắn thêm con: con chưa gắn trên máy
-                // này + tài khoản đã thấy nhưng chưa gắn (chọn, không gõ
-                // tay). Mặc định là mục đầu tiên của mỗi danh sách.
+                // Lựa chọn cho form gắn tài khoản: MỌI hồ sơ con đều
+                // chọn được (kể cả con mặc định của máy và các con đã là
+                // con đích — một con có thể có nhiều tài khoản Windows
+                // trên cùng máy, form này ánh xạ tài khoản CHƯA gắn vào
+                // con) + tài khoản đã thấy nhưng chưa gắn (chọn, không
+                // gõ tay). Mặc định là mục đầu tiên của mỗi danh sách.
                 // Ô chọn con đích cho lệnh khóa/mở: trong hồ sơ của một
                 // con thì chỉ có con đó (không cho đổi sang con khác).
                 const pickerChildIds = childIdFilter
                   ? deviceTargetChildIds.filter((id) => id === childIdFilter)
                   : deviceTargetChildIds
-                const linkableChildren = (childIdFilter
+                const linkableChildren = childIdFilter
                   ? children.filter((c) => c.id === childIdFilter)
                   : children
-                ).filter((c) => !deviceTargetChildIds.includes(c.id))
                 const effectiveLinkChildId =
                   linkChildIdByDevice[device.id] ?? linkableChildren[0]?.id ?? ''
                 const effectiveLinkSid =
@@ -1237,57 +1239,55 @@ export default function DevicesPage({ childIdFilter }: { childIdFilter?: string 
                             </span>
                           </div>
                         )}
-                        {deviceLinkedAccounts
-                          .filter((a) => a.child_id !== device.child_id)
-                          .map((account) => {
-                            const unlinkKey = `${device.id}:${account.windows_sid}`
-                            const confirmingUnlink = confirmUnlinkKey === unlinkKey
-                            return (
-                              <div
-                                key={account.id}
-                                className="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2 text-sm"
-                              >
-                                <span className="min-w-0">
-                                  <span className="font-medium text-slate-900">
-                                    {childNameById.get(account.child_id) ?? 'Không rõ con'}
-                                  </span>{' '}
-                                  <span className="break-words text-slate-500">
-                                    — tài khoản Windows {account.windows_username ?? 'không rõ tên'}{' '}
-                                    <span title={account.windows_sid} className="text-xs">
-                                      ({shortSid(account.windows_sid)})
-                                    </span>
+                        {deviceLinkedAccounts.map((account) => {
+                          const unlinkKey = `${device.id}:${account.windows_sid}`
+                          const confirmingUnlink = confirmUnlinkKey === unlinkKey
+                          return (
+                            <div
+                              key={account.id}
+                              className="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2 text-sm"
+                            >
+                              <span className="min-w-0">
+                                <span className="font-medium text-slate-900">
+                                  {childNameById.get(account.child_id) ?? 'Không rõ con'}
+                                </span>{' '}
+                                <span className="break-words text-slate-500">
+                                  — tài khoản Windows {account.windows_username ?? 'không rõ tên'}{' '}
+                                  <span title={account.windows_sid} className="text-xs">
+                                    ({shortSid(account.windows_sid)})
                                   </span>
                                 </span>
-                                {confirmingUnlink ? (
-                                  <span className="flex shrink-0 gap-2">
-                                    <button
-                                      type="button"
-                                      onClick={() => void handleUnlinkChildAccount(device, account)}
-                                      disabled={unlinkingKey === unlinkKey}
-                                      className={dangerButtonClassName}
-                                    >
-                                      {unlinkingKey === unlinkKey ? 'Đang gỡ…' : 'Xác nhận gỡ'}
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => setConfirmUnlinkKey(null)}
-                                      className={secondaryButtonClassName}
-                                    >
-                                      Huỷ
-                                    </button>
-                                  </span>
-                                ) : (
+                              </span>
+                              {confirmingUnlink ? (
+                                <span className="flex shrink-0 gap-2">
                                   <button
                                     type="button"
-                                    onClick={() => setConfirmUnlinkKey(unlinkKey)}
-                                    className={dangerOutlineButtonClassName}
+                                    onClick={() => void handleUnlinkChildAccount(device, account)}
+                                    disabled={unlinkingKey === unlinkKey}
+                                    className={dangerButtonClassName}
                                   >
-                                    Gỡ
+                                    {unlinkingKey === unlinkKey ? 'Đang gỡ…' : 'Xác nhận gỡ'}
                                   </button>
-                                )}
-                              </div>
-                            )
-                          })}
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmUnlinkKey(null)}
+                                    className={secondaryButtonClassName}
+                                  >
+                                    Huỷ
+                                  </button>
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmUnlinkKey(unlinkKey)}
+                                  className={dangerOutlineButtonClassName}
+                                >
+                                  Gỡ
+                                </button>
+                              )}
+                            </div>
+                          )
+                        })}
                         {deviceTargetChildIds.length === 0 && (
                           <p className="text-sm text-slate-600">
                             Máy này chưa gán cho hồ sơ con nào. Hãy ghép nối máy cho một con ở cuối trang, hoặc
@@ -1296,7 +1296,7 @@ export default function DevicesPage({ childIdFilter }: { childIdFilter?: string 
                         )}
                         {linkableChildren.length > 0 && (
                           <div className="grid gap-3 pt-1 sm:grid-cols-2">
-                            <Field label="Gắn thêm hồ sơ con" htmlFor={`link-child-${device.id}`}>
+                            <Field label="Hồ sơ con" htmlFor={`link-child-${device.id}`}>
                               <select
                                 id={`link-child-${device.id}`}
                                 value={effectiveLinkChildId}
