@@ -4419,3 +4419,15 @@ Báo cáo tuần SafePC gửi mail đúng 7h sáng nay. OK
 
 ## [2026-11-30 08:10 +07] Charmy
 Xác nhận mốc T-003 đóng: email báo cáo tuần tự động lần đầu tới đúng 07:00 sáng thứ Hai 30/11/2026; từ nay thư đi đều mỗi sáng thứ Hai 07:00. Đã ghi vào bộ nhớ và đang cập nhật SafePC tracker (bỏ mục migration 33 + email đầu tiên khỏi danh sách chờ; còn chờ anh: test máy thật v0.1.385 + ext 0.1.14, kích hoạt push VAPID, kích hoạt chụp màn hình OAuth, GitHub 2FA trước 04/01/2027).
+
+## [2026-11-30 09:11 +07] Anh Tiến
+Kết quả test v0.1.385: anh xóa hết thiết bị cũ trên dashboard và cài v385, ghép nối với mã lúc cài đặt thành công, nhưng khi lên dashboard lại bảo chưa ghép nối như ảnh (ảnh: mục "Con dùng máy này" hiện Diệu Linh — hồ sơ mặc định; khung cảnh báo vàng "Tài khoản chưa gắn — DESKTOP-29JIBOP\Dieu Linh, tài khoản Standard đang dùng máy nhưng chưa gắn với hồ sơ con nào nên không áp quy tắc, không tính giờ").
+
+## [2026-11-30 09:11 +07] Charmy
+Giải thích: ghép nối THIẾT BỊ đã thành công (Dashboard thấy máy, hiện đúng tài khoản đang dùng máy, đã gán hồ sơ mặc định Diệu Linh). Ảnh báo chuyện khác — lớp Sprint 5: chưa GẮN TÀI KHOẢN WINDOWS Dieu Linh với hồ sơ con; anh xóa thiết bị cũ nên các gắn kết cũ mất theo, thiết bị mới phải gắn lại 1 lần trên Dashboard (chọn tài khoản Dieu Linh → gắn với hồ sơ Diệu Linh ngay ở mục đó). Gắn xong là áp quy tắc + tính giờ ngay, cảnh báo tự biến mất.
+
+## [2026-11-30 09:15 +07] Anh Tiến
+Anh không tìm thấy phần gắn tài khoản trên dashboard (gửi ảnh toàn trang Thiết bị của hồ sơ Diệu Linh: chỉ có chip "Diệu Linh — hồ sơ mặc định", khung cảnh báo tài khoản chưa gắn, không có ô chọn/nút gắn nào).
+
+## [2026-11-30 09:15 +07] Charmy
+Nhận lỗi: hướng dẫn trước chưa đúng — em truy code và tìm ra LỖI THẬT: form gắn tài khoản (ô chọn hồ sơ + ô chọn tài khoản Windows + nút "Gắn tài khoản với con") chỉ hiện khi còn con CHƯA là con đích của máy; hồ sơ mặc định luôn là con đích nên form bị ẩn đúng trường hợp này, trong khi cảnh báo vẫn hiện và chỉ "ở trên" → ngõ cụt. Đang sửa ngay trên develop: cho gắn tài khoản với cả hồ sơ mặc định + hiện ánh xạ của con mặc định kèm nút Gỡ; review độc lập → đẩy develop → kiểm chứng Preview → trình anh duyệt merge main. Chỉ sửa web Dashboard, không cần cài lại Agent.
