@@ -4446,3 +4446,9 @@ Anh gắn rồi, khung vàng đã hết.
 
 ## [2026-11-30 18:45 +07] Charmy
 Xác nhận: tài khoản Windows của Diệu Linh đã gắn xong với hồ sơ con — máy đã áp quy tắc + tính giờ cho con từ tối nay. Đã ghi MEMORY và cập nhật SafePC tracker (bước gắn tài khoản đánh dấu xong; còn 7 mục test còn lại của kịch bản v0.1.385 chờ anh test tiếp).
+
+## [2026-11-30 18:48 +07] Anh Tiến
+Lần sau em không cần share tracker public nữa (SafePC + MyHome). Cứ gửi ở khung chat tương ứng thôi nhé.
+
+## [2026-11-30 18:48 +07] Charmy
+Đã ghi nhớ quy tắc mới (thay quy tắc ban sáng 30/11): không chia sẻ lại tracker ra link công khai nữa; cập nhật tracker thì chỉ gửi thẻ ở khung chat tương ứng. Link công khai đã xuất bản giữ nguyên trạng.
