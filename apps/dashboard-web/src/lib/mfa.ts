@@ -52,11 +52,23 @@ export function isValidMfaCode(code: string): boolean {
  *
  * Chấp nhận 3 dạng đầu vào:
  * - SVG thô (bắt đầu bằng "<svg" sau khi cắt khoảng trắng): dùng thẳng.
- * - Data URI `data:image/svg+xml...,...` chưa base64: bỏ tiền tố rồi
- *   decodeURIComponent phần payload.
+ * - Data URI `data:image/svg+xml...,...` chưa base64: bỏ tiền tố; nếu
+ *   payload đã trim bắt đầu bằng "<" thì đó là SVG THÔ server gửi kèm
+ *   (không hề mã hóa phần trăm) nên dùng nguyên văn — decodeURIComponent
+ *   ở đây sẽ ném lỗi với ký tự "%" trần (VD width="100%") hoặc giải mã
+ *   sai lặng lẽ khi SVG tình cờ chứa dãy "%xx" hợp lệ. Chỉ khi payload
+ *   không bắt đầu bằng "<" mới decodeURIComponent, và nếu giải mã ném
+ *   lỗi thì quay về dùng payload nguyên văn thay vì bỏ mã QR.
  * - Data URI có ";base64" trong phần đầu: bỏ tiền tố rồi atob.
- * Mọi dạng khác (rỗng, thiếu thẻ đóng, giải mã lỗi) trả null để giao
- * diện báo rõ "không hiển thị được mã QR" thay vì khung trống.
+ * SVG của Supabase còn mở đầu bằng khai báo XML `<?xml ... ?>` (và có
+ * thể có DOCTYPE) TRƯỚC thẻ <svg> — test máy thật 30/11/2026: chính
+ * phần mở đầu này làm kiểm tra tiền tố "<svg" trượt và mã QR bị bỏ oan.
+ * Vì vậy sau khi giải mã (áp dụng cho cả SVG thô), phần mở đầu không
+ * thuộc SVG — khoảng trắng, khai báo XML, DOCTYPE — được cắt bỏ ở đầu
+ * chuỗi trước khi kiểm tra thẻ <svg>; nội dung sau thẻ <svg> không
+ * bị đụng tới.
+ * Mọi dạng khác (rỗng, thiếu thẻ đóng) trả null để giao diện báo rõ
+ * "không hiển thị được mã QR" thay vì khung trống.
  * Không cần thư viện QR nào: mã QR do chính Supabase Auth sinh ra.
  *
  * Vì chuỗi này được render bằng dangerouslySetInnerHTML, việc chỉ kiểm
@@ -83,20 +95,54 @@ export function normalizeQrSvg(raw: string): string | null {
         } catch {
           return null
         }
+      } else if (payload.trim().startsWith('<')) {
+        // Payload là SVG thô (server gửi nguyên văn, không mã hóa
+        // phần trăm): dùng thẳng, không decodeURIComponent.
+        svg = payload
       } else {
         try {
           svg = decodeURIComponent(payload)
         } catch {
-          return null
+          // Giải mã lỗi: quay về payload nguyên văn thay vì trả null —
+          // khâu khử trùng bên dưới vẫn là chốt chặn an toàn cuối cùng.
+          svg = payload
         }
       }
       svg = svg.trim()
     }
+    svg = stripSvgPreamble(svg)
     if (!svg.startsWith('<svg') || !svg.includes('</svg>')) return null
     return sanitizeQrSvg(svg)
   } catch {
     return null
   }
+}
+
+/**
+ * Cắt phần mở đầu KHÔNG thuộc SVG ở đầu chuỗi: khoảng trắng, khai báo
+ * XML `<?xml ... ?>` và DOCTYPE (nếu có), lặp lại theo đúng thứ tự đó
+ * cho tới khi gặp nội dung khác. Chỉ cắt ở đầu chuỗi; nội dung từ thẻ
+ * <svg> trở đi giữ nguyên. Khai báo/DOCTYPE không khép (thiếu "?>"/
+ * ">") thì dừng cắt và để kiểm tra "<svg" phía sau tự trả null.
+ */
+function stripSvgPreamble(svg: string): string {
+  let rest = svg.replace(/^\s+/, '')
+  for (;;) {
+    if (rest.startsWith('<?xml')) {
+      const end = rest.indexOf('?>')
+      if (end < 0) break
+      rest = rest.slice(end + 2).replace(/^\s+/, '')
+      continue
+    }
+    if (/^<!doctype/i.test(rest)) {
+      const end = rest.indexOf('>')
+      if (end < 0) break
+      rest = rest.slice(end + 1).replace(/^\s+/, '')
+      continue
+    }
+    break
+  }
+  return rest
 }
 
 /**

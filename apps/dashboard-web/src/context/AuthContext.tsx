@@ -49,23 +49,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Số thứ tự lần tính AAL gần nhất: tránh một lần tính cũ (chậm) ghi đè
   // kết quả của lần tính mới hơn khi phiên đổi nhanh liên tiếp.
   const aalSeqRef = useRef(0)
+  // User id mà giá trị AAL hiện tại thuộc về (null = chưa tính AAL cho
+  // user nào, hoặc phiên đã kết thúc). Dùng để phân biệt "AAL chưa biết
+  // vì đăng nhập mới" (phải chặn fail-closed) với "AAL đã biết của đúng
+  // user này, chỉ đang tính lại ở nền" (không được gỡ cây trang). Ref
+  // được cập nhật ngay trước setAal trong computeAal nên lần render do
+  // setAal kích hoạt luôn đọc được giá trị khớp với AAL mới.
+  const aalUserIdRef = useRef<string | null>(null)
 
   // getAuthenticatorAssuranceLevel() không tham số đọc JWT + danh sách
   // factor ngay trong phiên cục bộ nên nhanh và không dùng mạng; khi lỗi
-  // thì giữ nguyên giá trị AAL hiện tại. Sau mỗi lần đổi phiên, giá trị
-  // hiện tại đã bị đặt lại về null (xem listener bên dưới) nên một lỗi
-  // tính AAL không bao giờ để lại AAL của phiên cũ — mfaRequired coi
-  // AAL chưa biết là cần MFA (fail-closed).
+  // thì giữ nguyên giá trị AAL hiện tại. Giá trị đó không bao giờ là AAL
+  // của user KHÁC: listener bên dưới đặt lại AAL + chủ sở hữu ngay khi
+  // đổi user/đăng xuất, nên một lỗi tính AAL tối đa chỉ giữ lại AAL cũ
+  // của CHÍNH user hiện tại — mfaRequired coi AAL chưa từng tính cho
+  // user của phiên là cần MFA (fail-closed).
   const computeAal = useCallback(async (currentSession: Session | null): Promise<void> => {
     const seq = ++aalSeqRef.current
     if (!supabase || !currentSession) {
-      if (seq === aalSeqRef.current) setAal(null)
+      if (seq === aalSeqRef.current) {
+        aalUserIdRef.current = null
+        setAal(null)
+      }
       return
     }
     try {
       const { data, error } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
       if (error) throw error
       if (seq !== aalSeqRef.current) return
+      aalUserIdRef.current = currentSession.user.id
       setAal({ currentLevel: data.currentLevel, nextLevel: data.nextLevel })
     } catch (err) {
       console.warn('Không tính được mức xác thực MFA, giữ nguyên trạng thái cũ:', err)
@@ -105,15 +117,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       })
     const { data: listener } = supabase.auth.onAuthStateChange((event, next) => {
       if (cancelled) return
-      // Đặt lại AAL ĐỒNG BỘ khi phiên đổi: không render nào được dùng
-      // AAL của phiên cũ (hoặc null sau đăng xuất) cho phiên mới trong
-      // lúc chờ tính AAL bất đồng bộ xong. Không đặt lại ở
-      // TOKEN_REFRESHED — làm mới token giữ nguyên AAL, đặt lại sẽ làm
-      // người dùng đang ở trong bị đẩy về trang đăng nhập mỗi lần
-      // refresh token. Cùng lý do, mfaRequired bên dưới coi AAL chưa
-      // biết là cần MFA.
-      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'PASSWORD_RECOVERY') {
+      // Đặt lại AAL ĐỒNG BỘ khi phiên THẬT SỰ đổi chủ: không render nào
+      // được dùng AAL của user cũ cho user mới trong lúc chờ tính AAL
+      // bất đồng bộ xong. Nhưng supabase-js cũng phát lại SIGNED_IN cho
+      // CÙNG một user khi tab được focus lại / phiên được khôi phục —
+      // đặt lại AAL ở đó làm mfaRequired fail-closed gỡ TOÀN BỘ cây
+      // trang rồi dựng lại từ đầu, người dùng thấy như trang tự tải
+      // lại và mất mọi việc đang làm dở (test máy thật 30/11/2026).
+      // Vì vậy SIGNED_IN cho cùng user id với AAL hiện tại thì KHÔNG
+      // đặt lại: vẫn cập nhật session và tính lại AAL ở nền, kết quả
+      // tính lại chỉ đổi hiển thị nếu mức thật sự đổi. Không đặt lại ở
+      // TOKEN_REFRESHED — làm mới token giữ nguyên AAL.
+      if (event === 'SIGNED_OUT' || event === 'PASSWORD_RECOVERY') {
+        aalUserIdRef.current = null
         setAal(null)
+      } else if (event === 'SIGNED_IN') {
+        const nextUserId = next?.user?.id ?? null
+        if (nextUserId === null || nextUserId !== aalUserIdRef.current) {
+          aalUserIdRef.current = null
+          setAal(null)
+        }
       }
       setSession(next)
       void computeAal(next)
@@ -128,13 +151,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!supabase) return
     await supabase.auth.signOut()
     setSession(null)
+    aalUserIdRef.current = null
     setAal(null)
   }
 
-  // Fail-closed: AAL chưa biết (null) thì coi như cần MFA, để không
-  // render nào cho phiên aal1 lọt vào Dashboard trong lúc chờ tính AAL.
+  // Fail-closed theo đúng user của phiên: AAL chưa từng được tính cho
+  // user này (đăng nhập mới/đổi user — aalUserIdRef chưa khớp) hoặc
+  // đang là null thì coi như cần MFA, để không render nào cho phiên
+  // aal1 lọt vào Dashboard trong lúc chờ tính AAL. Ngược lại, khi AAL
+  // đã tính cho đúng user hiện tại thì quyết định chỉ theo mức đã biết
+  // của chính user đó — một lần tính lại ở nền không được gỡ cây trang.
   const mfaRequired =
-    session !== null && (aal === null || needsMfaStep(aal.currentLevel, aal.nextLevel))
+    session !== null &&
+    (aalUserIdRef.current !== session.user.id ||
+      aal === null ||
+      needsMfaStep(aal.currentLevel, aal.nextLevel))
 
   return (
     <AuthContext.Provider
