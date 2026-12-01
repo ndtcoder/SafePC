@@ -296,7 +296,11 @@ public sealed class ScreenCapturer : IDisposable
         bitmap.Save(stream, jpegCodec, parameters);
     }
 
-    [DllImport("wtsapi32.dll")]
+    // DLL đúng là kernel32.dll (Microsoft Learn, winbase.h) — khai
+    // wtsapi32.dll như trước làm mọi lần gọi ném EntryPointNotFoundException
+    // (wtsapi32.dll không xuất hàm này) và mọi lượt chụp đều bị bỏ qua ở
+    // catch phía trên; cùng lỗi đã sửa phía Service sau sự cố 30/11/2026.
+    [DllImport("kernel32.dll")]
     private static extern uint WTSGetActiveConsoleSessionId();
 
     public void Dispose()
