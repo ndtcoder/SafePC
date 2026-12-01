@@ -4479,3 +4479,9 @@ Builder Agent báo cáo: nguyên nhân gốc XÁC NHẬN bằng tài liệu Micr
 
 ## [2026-11-30 23:00 +07] Charmy
 PR #3 đã merge: main dacea07 (cha 09eb9eb + cc72435), checks 8 thành công/2 bỏ qua, CI run #391 xanh (build-agent bỏ qua đúng vì không đụng pc-agent), production Ready (deployment safe-1561pyb0w). Đợt sửa QR MFA + tự refresh khi quay lại tab đã live trên production — chờ anh test lại 1.5 (hủy lần đăng ký dở có mã bí mật đã lộ, tạo mới quét QR).
+
+## [2026-12-01 08:05 +07] Anh Tiến
+Build bản 0.2 ngay.
+
+## [2026-12-01 08:14 +07] Charmy
+Đã build xong: CI run #395 (develop d8bf090) xanh cả 4 job, Tray self-test + IPC self-test đạt, artifact SafePCAgentSetup 95,3 MB — bản cài SafePCAgentSetup-0.2.395.exe, bản 0.2 đầu tiên (CI đã đổi stamping 0.1 → 0.2 ở 4 chỗ). Đã ghi danh sách build. Chờ anh cài đè lên máy con từ tài khoản admin và kiểm chứng: khay hiện 0.2.395, gửi lệnh mở khóa tạm thời khi con đang ngồi máy → phải áp trong ~15 giây. Gói sửa chưa merge main (vẫn ở develop), chờ kiểm chứng máy thật.
