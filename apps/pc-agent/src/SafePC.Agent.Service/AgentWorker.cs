@@ -254,6 +254,13 @@ public sealed class AgentWorker : BackgroundService
     // xác minh trên máy thật tiền đề "GetLastError == 0 ⟺ không có phiên".
     private int _lastConsoleQueryWin32Error = int.MinValue;
 
+    // Chữ ký lỗi P/Invoke (loại ngoại lệ + message) gần nhất đã log trong
+    // GetConsoleSessionId — log MỘT LẦN khi trạng thái lỗi đổi, không lấp
+    // log mỗi vòng tick/poll. P/Invoke gọi lại thành công (không ném) thì
+    // xóa chữ ký: lỗi tái xuất sau khi đã hồi phục sẽ được log lại. (Bổ
+    // sung sau sự cố 30/11/2026: sentinel -1 cũ không cho biết lỗi gì.)
+    private string? _lastConsolePInvokeErrorSignature;
+
     // Sprint 5: phiên Standard chưa gắn hồ sơ nào đã được cảnh báo trong lần
     // chạy này (khóa theo session id) — quyết định đã chốt 20/11/2026 là
     // không quản lý + ghi log cảnh báo 1 lần/phiên, không lấp log mỗi 15s.
@@ -323,6 +330,15 @@ public sealed class AgentWorker : BackgroundService
     ///   entry point — môi trường lạ) → (null, true, lỗi thô): nơi gọi rơi
     ///   về NoSessionInfo để GIỮ hành vi cũ (thi hành luật con mặc định),
     ///   thay vì bỏ qua kiểm tra.
+    /// DLL ĐÚNG của hàm này là kernel32.dll (Microsoft Learn, trang
+    /// "WTSGetActiveConsoleSessionId function (winbase.h)": Header
+    /// winbase.h, Library Kernel32.lib, DLL Kernel32.dll). Tên hàm bắt đầu
+    /// bằng "WTS" dễ làm tưởng thuộc wtsapi32.dll, nhưng wtsapi32.dll
+    /// KHÔNG xuất hàm này: khai báo sai wtsapi32.dll từng làm MỌI lần gọi
+    /// ném EntryPointNotFoundException, phân giải phiên kẹt vĩnh viễn ở
+    /// NoSessionInfo suốt ngày 30/11/2026 trên máy thật mà log chỉ còn
+    /// sentinel GetLastError=-1 vô nghĩa. Đã sửa sang kernel32.dll; nhánh
+    /// catch nay log rõ loại ngoại lệ + message một lần khi lỗi đổi.
     /// CHƯA XÁC MINH (review lần hai, MINOR-1): tiền đề "GetLastError == 0
     /// ⟺ không có phiên console" KHÔNG được trang Microsoft Learn của hàm
     /// này xác nhận, và giá trị có thể là lỗi cũ còn sót trên thread — nên
@@ -334,16 +350,24 @@ public sealed class AgentWorker : BackgroundService
     /// con dùng máy qua RDP thì không bị thi hành luật trong đợt này
     /// (xem docs/02-ARCHITECTURE.md §4.13).
     /// </summary>
-    [DllImport("wtsapi32.dll", SetLastError = true)]
+    [DllImport("kernel32.dll", SetLastError = true)]
     private static extern uint WTSGetActiveConsoleSessionId();
 
     private const uint NoConsoleSessionId = 0xFFFFFFFF;
 
-    private static (int? SessionId, bool ApiFailed, int Win32Error) GetConsoleSessionId()
+    // Không còn là static: nhánh catch cần _log để ghi rõ loại ngoại lệ
+    // (xem dưới). Hợp đồng trả về giữ nguyên (SessionId, ApiFailed,
+    // Win32Error); nơi gọi duy nhất là GetActiveContextAsync.
+    private (int? SessionId, bool ApiFailed, int Win32Error) GetConsoleSessionId()
     {
         try
         {
             uint sessionId = WTSGetActiveConsoleSessionId();
+
+            // P/Invoke gọi được (không ném): trạng thái lỗi cũ — nếu có —
+            // đã hết; xóa chữ ký đã log để lỗi tái xuất được log lại.
+            _lastConsolePInvokeErrorSignature = null;
+
             if (sessionId != NoConsoleSessionId)
             {
                 return ((int)sessionId, false, 0);
@@ -358,12 +382,21 @@ public sealed class AgentWorker : BackgroundService
             int win32Error = Marshal.GetLastWin32Error();
             return (null, win32Error != 0, win32Error);
         }
-        catch (DllNotFoundException)
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
         {
-            return (null, true, -1);
-        }
-        catch (EntryPointNotFoundException)
-        {
+            // Lỗi khai báo P/Invoke (sai DLL / thiếu entry point) thì MỌI
+            // lần gọi đều ném ở đây và phân giải phiên kẹt vĩnh viễn ở
+            // NoSessionInfo — đúng sự cố máy thật 30/11/2026 (khai
+            // wtsapi32.dll thay vì kernel32.dll). Trước đây nhánh này chỉ
+            // trả sentinel -1 nên log không nói được lỗi gì; nay log loại
+            // ngoại lệ + message MỘT LẦN khi trạng thái lỗi đổi.
+            string signature = ex.GetType().Name + ": " + ex.Message;
+            if (signature != _lastConsolePInvokeErrorSignature)
+            {
+                _lastConsolePInvokeErrorSignature = signature;
+                _log.Warning("WTSGetActiveConsoleSessionId lỗi P/Invoke (" + signature + "): không lấy được phiên console, phân giải phiên rơi về NoSessionInfo (giữ hành vi cũ).");
+            }
+
             return (null, true, -1);
         }
     }
@@ -1067,11 +1100,17 @@ public sealed class AgentWorker : BackgroundService
                     if (!ActiveChildResolver.ShouldApplyCommand(command.ChildId, active.Status, active.ChildId, active.DefaultChildId))
                     {
                         // Log một lần cho mỗi lệnh để poll 15s không lấp log
-                        // với cùng một lệnh đang chờ con lên console.
+                        // với cùng một lệnh đang chờ con lên console. Kèm
+                        // trạng thái phân giải + con đang active để chẩn
+                        // đoán hoãn lệnh (vách đá ánh xạ 30/11/2026): đọc
+                        // một dòng là biết lệnh của con nào đang chờ vì
+                        // phiên console đang được phân giải ra sao.
                         if (_deferredCommandLog.Add(command.Id))
                         {
                             _log.Info("Hoãn command " + command.Id + " (" + command.Type + ", con "
-                                + (command.ChildId?.ToString("D") ?? "(mặc định)") + "): con đó chưa ở phiên console, giữ pending tới khi con lên console.");
+                                + (command.ChildId?.ToString("D") ?? "(mặc định)") + "): con đó chưa ở phiên console, giữ pending tới khi con lên console."
+                                + " Trạng thái phân giải hiện tại: " + active.Status + ", con đang active: "
+                                + (active.ChildId?.ToString("D") ?? "(không có)") + ".");
                         }
 
                         continue;
@@ -2620,7 +2659,22 @@ public sealed class AgentWorker : BackgroundService
                 {
                     if (active.ConsoleSessionId.HasValue && _unmappedWarnedSessions.Add(active.ConsoleSessionId.Value))
                     {
-                        _log.Warning("Phiên console " + active.ConsoleSessionId.Value + " chưa gắn với hồ sơ con nào: không thi hành luật trên phiên này.");
+                        // Chẩn đoán "vách đá ánh xạ" (30/11/2026): kèm SID
+                        // của phiên console + toàn bộ ánh xạ đang có trong
+                        // cache (child rút gọn + SID của ánh xạ) để một lần
+                        // đọc log là biết SID nào không khớp với ánh xạ nào,
+                        // thay vì phải đoán như sự cố gắn ánh xạ cho con mặc
+                        // định làm sập thi hành trên máy thật.
+                        var linkDescriptions = new List<string>(active.Links.Count);
+                        foreach (ChildAccountLink link in active.Links)
+                        {
+                            linkDescriptions.Add("con " + link.ChildId.ToString("N").Substring(0, 8) + " (SID " + link.WindowsSid + ")");
+                        }
+
+                        _log.Warning("Phiên console " + active.ConsoleSessionId.Value + " chưa gắn với hồ sơ con nào: không thi hành luật trên phiên này."
+                            + " SID phiên console: " + (active.ConsoleSessionSid ?? "(chưa rõ)") + "."
+                            + " Cache có " + active.Links.Count + " ánh xạ: "
+                            + (linkDescriptions.Count > 0 ? string.Join(", ", linkDescriptions) : "(trống)") + ".");
                     }
 
                     if (!await WaitAsync(AgentConstants.ForegroundSampleInterval, ct))
