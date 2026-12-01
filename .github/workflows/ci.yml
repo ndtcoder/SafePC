@@ -128,9 +128,9 @@ jobs:
       - name: Publish agent (self-contained win-x64)
         if: steps.check.outputs.exists == 'true'
         run: |
-          dotnet publish apps/pc-agent/src/SafePC.Agent.Service/SafePC.Agent.Service.csproj -c Release -r win-x64 --self-contained true -p:Version=0.1.${{ github.run_number }} -o apps/pc-agent/publish/Service
-          dotnet publish apps/pc-agent/src/SafePC.Agent.Tray/SafePC.Agent.Tray.csproj -c Release -r win-x64 --self-contained true -p:Version=0.1.${{ github.run_number }} -o apps/pc-agent/publish/Tray
-          dotnet publish apps/pc-agent/src/SafePC.Agent.NativeHost/SafePC.Agent.NativeHost.csproj -c Release -r win-x64 --self-contained true -p:Version=0.1.${{ github.run_number }} -o apps/pc-agent/publish/NativeHost
+          dotnet publish apps/pc-agent/src/SafePC.Agent.Service/SafePC.Agent.Service.csproj -c Release -r win-x64 --self-contained true -p:Version=0.2.${{ github.run_number }} -o apps/pc-agent/publish/Service
+          dotnet publish apps/pc-agent/src/SafePC.Agent.Tray/SafePC.Agent.Tray.csproj -c Release -r win-x64 --self-contained true -p:Version=0.2.${{ github.run_number }} -o apps/pc-agent/publish/Tray
+          dotnet publish apps/pc-agent/src/SafePC.Agent.NativeHost/SafePC.Agent.NativeHost.csproj -c Release -r win-x64 --self-contained true -p:Version=0.2.${{ github.run_number }} -o apps/pc-agent/publish/NativeHost
       - name: Check publish contents (diagnostic)
         if: steps.check.outputs.exists == 'true'
         shell: pwsh
@@ -193,7 +193,7 @@ jobs:
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { $iscc = 'ISCC.exe' }
-          & $iscc /DAppVersion=0.1.${{ github.run_number }} apps/pc-agent/installer/SafePCAgent.iss
+          & $iscc /DAppVersion=0.2.${{ github.run_number }} apps/pc-agent/installer/SafePCAgent.iss
       - name: Upload installer artifact
         if: steps.check.outputs.exists == 'true'
         uses: actions/upload-artifact@v6
