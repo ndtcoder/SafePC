@@ -4485,3 +4485,9 @@ Build bản 0.2 ngay.
 
 ## [2026-12-01 08:14 +07] Charmy
 Đã build xong: CI run #395 (develop d8bf090) xanh cả 4 job, Tray self-test + IPC self-test đạt, artifact SafePCAgentSetup 95,3 MB — bản cài SafePCAgentSetup-0.2.395.exe, bản 0.2 đầu tiên (CI đã đổi stamping 0.1 → 0.2 ở 4 chỗ). Đã ghi danh sách build. Chờ anh cài đè lên máy con từ tài khoản admin và kiểm chứng: khay hiện 0.2.395, gửi lệnh mở khóa tạm thời khi con đang ngồi máy → phải áp trong ~15 giây. Gói sửa chưa merge main (vẫn ở develop), chờ kiểm chứng máy thật.
+
+## [2026-12-02 09:08 +07] Anh Tiến
+Các email xin thêm giờ từ Family Safety em không cần thông báo cho anh đâu nhé — thường anh đã nhận mail và giải quyết ngay cho con rồi. Chỉ có mail báo cáo tuần thì em để ý giúp anh thôi nhé.
+
+## [2026-12-02 09:09 +07] Charmy
+Đã ghi nhớ vào PROACTIVE_PREFERENCES.md: từ nay không báo các email xin thêm giờ Family Safety nữa; vẫn tiếp tục để ý và tóm tắt email báo cáo tuần Family Safety cho anh.
