@@ -4491,3 +4491,12 @@ Các email xin thêm giờ từ Family Safety em không cần thông báo cho an
 
 ## [2026-12-02 09:09 +07] Charmy
 Đã ghi nhớ vào PROACTIVE_PREFERENCES.md: từ nay không báo các email xin thêm giờ Family Safety nữa; vẫn tiếp tục để ý và tóm tắt email báo cáo tuần Family Safety cho anh.
+
+## [2026-12-04 08:22 +07] Charmy
+Báo anh: Google đã đóng tài khoản Workspace cũ "NDT software" (domain ndtCoder.io.vn) vì không còn hoạt động; đã kiểm chứng domain cũ bỏ từ 18/11, ndt.ap.vn vẫn sống, mail hiện tại qua Tino không ảnh hưởng. Hỏi anh xác nhận có từng lưu gì trong tài khoản đó không.
+
+## [2026-12-04 09:08 +07] Anh Tiến
+Ko có data gì em ah
+
+## [2026-12-04 09:08 +07] Charmy
+Xác nhận: tài khoản Workspace cũ trống, việc đóng không ảnh hưởng gì, không cần làm gì thêm — đóng mục này.
