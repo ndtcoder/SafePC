@@ -4500,3 +4500,6 @@ Ko có data gì em ah
 
 ## [2026-12-04 09:08 +07] Charmy
 Xác nhận: tài khoản Workspace cũ trống, việc đóng không ảnh hưởng gì, không cần làm gì thêm — đóng mục này.
+
+## [2026-12-04 11:33 +07] Charmy
+Báo anh: SafePC gửi cảnh báo sáng nay — máy DESKTOP-29JIBOP (máy của Diệu Linh) đã offline hơn 48 giờ, thấy lần cuối 02/12 lúc 10:09. Chưa kết luận hỏng: có thể máy chỉ đang tắt hoặc mất mạng. Nhờ anh khi tiện bật máy xem Agent/Tray có chạy lại không rồi báo em một câu; bản v0.2.395 vẫn chờ máy online mới cài kiểm chứng được.
