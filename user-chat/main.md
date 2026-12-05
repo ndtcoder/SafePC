@@ -4521,3 +4521,9 @@ Bản 395 a cũng chưa test. Em gim hết mấy cái chưa test lên tracker đ
 
 ## [2026-12-05 10:35 +07] Charmy
 Đã merge develop → main qua PR #4 (không xung đột, 10 check đạt), main head 509e69e, CI run #404 XANH — bản cài chính thức mới nhất là v0.2.404. Em đang ghim toàn bộ mục chưa test lên tracker thành một danh sách để anh test một thể.
+
+## [2026-12-05 10:48 +07] Anh Tiến
+Giữ nguyên — em test xong báo mã mục, Charmy cập nhật tracker
+
+## [2026-12-05 10:48 +07] Charmy
+Đã chốt: giữ nguyên tracker; anh test xong báo mã mục, em cập nhật tracker thay anh.
