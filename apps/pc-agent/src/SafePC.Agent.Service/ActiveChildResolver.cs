@@ -68,14 +68,21 @@ public static class ActiveChildResolver
     /// 3. Phiên admin → AdminExempt (miễn trừ, không gắn với con nào).
     /// 4. SID khớp một hàng ánh xạ → Active(con đó).
     /// 5. SID đã biết nhưng không khớp ánh xạ nào:
-    ///    - máy chưa có ánh xạ nào + có con mặc định → Active(con mặc định):
-    ///      máy đơn-con (hoặc chưa gắn con nào) — phiên Standard duy nhất
-    ///      đó chính là con của máy, giữ nguyên hành vi hôm nay. Trạng thái
-    ///      chuyển tiếp này tránh "vách đá" lăn ra: mới cài Tray mới mà chưa
-    ///      kịp gắn ánh xạ thì máy vẫn thi hành luật như cũ, thay vì đột
-    ///      ngột ngừng quản lý cả con mặc định.
-    ///    - còn lại → UnmappedStandard (không quản lý, quyết định đã chốt
-    ///      20/11/2026).
+    ///    - máy đơn-con + có con mặc định → Active(con mặc định): tập "con
+    ///      trong cuộc chơi" của máy (con mặc định + mọi con xuất hiện
+    ///      trong ánh xạ) chỉ gồm ĐÚNG con mặc định — tức chưa có ánh xạ
+    ///      nào, hoặc mọi ánh xạ đều trỏ về con mặc định. Phiên Standard
+    ///      duy nhất đó chính là con của máy, giữ nguyên hành vi hôm nay.
+    ///      Trạng thái chuyển tiếp này tránh "vách đá" lăn ra: mới cài Tray
+    ///      mới mà chưa kịp gắn ánh xạ thì máy vẫn thi hành luật như cũ;
+    ///      và gắn ánh xạ đầu tiên cho CHÍNH con mặc định cũng không làm
+    ///      sập thi hành (làm mềm vách đá ánh xạ, test máy thật
+    ///      30/11/2026 — trước đây chỉ cần cache có một ánh xạ bất kỳ là
+    ///      nhánh fallback tắt hẳn, SID không khớp chính xác là máy ngừng
+    ///      quản lý dù con đang ngồi đúng tài khoản của mình).
+    ///    - còn lại (từ hai con phân biệt trong cuộc chơi) →
+    ///      UnmappedStandard (không quản lý, quyết định đã chốt
+    ///      20/11/2026) — máy nhiều con dùng chung giữ hành vi chặt.
     /// 6. Không có SID (Tray cũ chưa gửi SID) → Active(con mặc định) khi
     ///    biết con mặc định, ngược lại NoSessionInfo — phiên chưa rõ vẫn
     ///    thi hành luật như hành vi hôm nay.
@@ -121,7 +128,16 @@ public static class ActiveChildResolver
                 }
             }
 
-            if (links.Count == 0 && defaultChildId is not null)
+            // Làm mềm "vách đá ánh xạ" (test máy thật 30/11/2026): máy
+            // ĐƠN-CON (mọi ánh xạ — nếu có — đều trỏ về con mặc định) thì
+            // phiên Standard không khớp SID nào vẫn là con mặc định, như
+            // nhánh fallback khi cache rỗng. Ánh xạ trỏ về chính con mặc
+            // định là dư thừa cho phân giải (con mặc định vốn là
+            // devices.child_id) nên sự có mặt của nó không được tắt
+            // fallback. Chỉ khi có TỪ HAI con phân biệt trong cuộc chơi
+            // mới giữ hành vi chặt ở dưới: SID lạ là tài khoản chưa gắn
+            // thật trên máy nhiều con dùng chung.
+            if (defaultChildId is not null && OnlyDefaultChildInPlay(links, defaultChildId.Value))
             {
                 return (ActiveChildStatus.Active, defaultChildId);
             }
@@ -134,6 +150,26 @@ public static class ActiveChildResolver
         return defaultChildId is not null
             ? (ActiveChildStatus.Active, defaultChildId)
             : (ActiveChildStatus.NoSessionInfo, null);
+    }
+
+    /// <summary>
+    /// Tập "con trong cuộc chơi" có chỉ gồm đúng con mặc định không: mọi
+    /// ánh xạ (nếu có) đều trỏ về con mặc định. Danh sách rỗng → đúng (máy
+    /// chưa gắn ánh xạ nào — nhánh fallback gốc của bước 5). Chỉ cần MỘT
+    /// ánh xạ trỏ sang con khác là máy đã thành đa-con và bước 5 phải giữ
+    /// hành vi chặt.
+    /// </summary>
+    private static bool OnlyDefaultChildInPlay(IReadOnlyList<ChildAccountLink> links, Guid defaultChildId)
+    {
+        foreach (ChildAccountLink link in links)
+        {
+            if (link.ChildId != defaultChildId)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -158,7 +194,16 @@ public static class ActiveChildResolver
 
     /// <summary>
     /// Lệnh này có được thi hành ngay trong chu kỳ poll này không.
-    /// Lệnh gắn con (child_id khác null) chỉ áp khi đúng con đó đang active.
+    /// Lệnh gắn con (child_id khác null) áp khi đúng con đó đang active;
+    /// riêng lệnh của CON MẶC ĐỊNH còn được áp khi chưa biết phiên nào
+    /// (NoSessionInfo): vòng tick trong trạng thái đó vẫn thi hành luật
+    /// của con mặc định (fail-closed như hành vi hôm nay) nên lệnh cho
+    /// chính con đó phải đi cùng — nếu không, máy kẹt NoSessionInfo (VD
+    /// lỗi P/Invoke lấy phiên console) sẽ hoãn vô hạn mọi lệnh của con
+    /// mặc định trong khi vẫn đang khóa máy theo luật của con đó (sự cố
+    /// máy thật 30/11/2026: lệnh mở khóa bị hoãn cả ngày). Lệnh của con
+    /// KHÁC ở NoSessionInfo vẫn hoãn — chưa biết ai đang ngồi máy thì
+    /// không áp lệnh riêng của con chưa xác nhận được.
     /// Lệnh cũ (child_id null) thuộc về con mặc định của máy: áp khi con
     /// mặc định đang active, hoặc khi chưa biết phiên nào (NoSessionInfo —
     /// hành vi hôm nay, fail-closed); hoãn trong mọi trạng thái còn lại
@@ -174,7 +219,19 @@ public static class ActiveChildResolver
     {
         if (commandChildId is not null)
         {
-            return status == ActiveChildStatus.Active && activeChildId == commandChildId;
+            if (status == ActiveChildStatus.Active)
+            {
+                return activeChildId == commandChildId;
+            }
+
+            // NoSessionInfo: chỉ nới cho đúng con mặc định (lý do ở doc
+            // trên) — trạng thái này activeChildId vốn đã là con mặc định
+            // do Resolve/ResolveNullConsoleSession gán, nhưng cổng so
+            // trực tiếp với defaultChildId cho rõ ràng và an toàn nếu nơi
+            // gọi truyền context khác.
+            return status == ActiveChildStatus.NoSessionInfo
+                && defaultChildId is not null
+                && commandChildId.Value == defaultChildId.Value;
         }
 
         if (status == ActiveChildStatus.NoSessionInfo)

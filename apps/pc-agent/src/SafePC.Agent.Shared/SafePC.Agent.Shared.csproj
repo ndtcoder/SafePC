@@ -25,6 +25,10 @@
     <EmbeddedResource Include="CategoryData\games.txt" LogicalName="SafePC.Agent.Shared.CategoryData.games.txt" />
     <EmbeddedResource Include="CategoryData\movies.txt" LogicalName="SafePC.Agent.Shared.CategoryData.movies.txt" />
     <EmbeddedResource Include="CategoryData\social.txt" LogicalName="SafePC.Agent.Shared.CategoryData.social.txt" />
+    <!-- Danh sách trang học tập phổ biến CHỌN TAY của SafePC (không sinh
+         tự động): Agent hợp nhất vào allowlist khi rule website bật khóa
+         includeEducation (xem EducationDomainList phía Service). -->
+    <EmbeddedResource Include="CategoryData\education.txt" LogicalName="SafePC.Agent.Shared.CategoryData.education.txt" />
   </ItemGroup>
 
 </Project>
