@@ -1254,12 +1254,19 @@ export default function RulesPage({ childIdFilter }: { childIdFilter?: string } 
         } else if (mode === 'allowlist') {
           // Allowlist chưa thi hành đường dẫn: từ chối mục có dấu / thay vì
           // lưu lặng lẽ rồi không chặn (đợt 4 chỉ thi hành ở block_domains).
-          const validationError = rejectUrlPatternsError(websiteDomainsDraft.domainsText)
+          // Ngoại lệ: rule CHỈ gồm trang học tập (ô nhập rỗng + bật
+          // includeEducation) là hợp lệ — Agent mở rộng danh sách giáo
+          // dục dựng sẵn thành tập cho phép. Ô nhập có nội dung thì vẫn
+          // kiểm tra như thường (mục sai/đường dẫn vẫn bị từ chối).
+          const validationError =
+            websiteDomainsDraft.domainsText.trim() === '' && websiteDomainsDraft.includeEducation
+              ? null
+              : rejectUrlPatternsError(websiteDomainsDraft.domainsText)
           if (validationError) {
             setActionError(validationError)
             return
           }
-          config = buildAllowlistConfig(websiteDomainsDraft.domainsText)
+          config = buildAllowlistConfig(websiteDomainsDraft.domainsText, websiteDomainsDraft.includeEducation)
         } else if (mode === 'block_domains_by_time') {
           const validationError = validateBlockDomainsByTimeDraft(blockByTimeDraft)
           if (validationError) {
