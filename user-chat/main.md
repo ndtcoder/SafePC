@@ -4506,3 +4506,12 @@ Báo anh: SafePC gửi cảnh báo sáng nay — máy DESKTOP-29JIBOP (máy củ
 
 ## [2026-12-05 08:22 +07] Charmy
 Tóm tắt báo cáo tuần Family Safety cho Diệu Linh (27/11–03/12): thời gian màn hình 10h33 trên DESKTOP-8A019GP, giảm so với tuần trước; chỉ còn 1 lượt tìm kiếm bị gắn cờ ("zalo"), giảm mạnh so với 25 lượt kỳ trước; Zalo vẫn là điểm nóng (bị chặn nhưng vẫn vào 56 lần); hoclagioi.vn (trang học) bị chặn — có thể là chặn oan, em đề nghị kiểm tra giúp quy tắc chặn nếu anh muốn.
+
+## [2026-12-05 09:53 +07] Anh Tiến
+Vậy trên dự án safePC em lập danh sách các trang education phổ biến. Khi cho phép domain/url theo whitelist thì các domain nhóm giáo dục này luôn đươc phép truy cập (có nút on/off) tùy chọn này
+
+## [2026-12-05 09:53 +07] Charmy
+Nhận việc: lập danh sách trang giáo dục phổ biến + làm tùy chọn bật/tắt trong whitelist SafePC — bật thì các domain nhóm giáo dục luôn được phép truy cập. Em khảo sát code whitelist/danh mục hiện tại rồi triển khai trên develop.
+
+## [2026-12-05 10:11 +07] Charmy
+Xong tính năng whitelist giáo dục: đã đẩy develop (7 commit, head ad676b8), CI run #402 XANH toàn bộ, bản cài v0.2.402 tải được — chứa cả sửa lỗi của v0.2.395 lẫn tùy chọn "Luôn cho phép các trang học tập phổ biến" (72 domain). Khi máy con online lại, anh chỉ cần cài một bản 0.2.402 này là kiểm chứng được cả hai việc.
