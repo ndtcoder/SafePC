@@ -4515,3 +4515,9 @@ Nhận việc: lập danh sách trang giáo dục phổ biến + làm tùy chọ
 
 ## [2026-12-05 10:11 +07] Charmy
 Xong tính năng whitelist giáo dục: đã đẩy develop (7 commit, head ad676b8), CI run #402 XANH toàn bộ, bản cài v0.2.402 tải được — chứa cả sửa lỗi của v0.2.395 lẫn tùy chọn "Luôn cho phép các trang học tập phổ biến" (72 domain). Khi máy con online lại, anh chỉ cần cài một bản 0.2.402 này là kiểm chứng được cả hai việc.
+
+## [2026-12-05 10:17 +07] Anh Tiến
+Bản 395 a cũng chưa test. Em gim hết mấy cái chưa test lên tracker để a rảnh thì test 1 thể nhé. Merge luôn develop lên main
+
+## [2026-12-05 10:35 +07] Charmy
+Đã merge develop → main qua PR #4 (không xung đột, 10 check đạt), main head 509e69e, CI run #404 XANH — bản cài chính thức mới nhất là v0.2.404. Em đang ghim toàn bộ mục chưa test lên tracker thành một danh sách để anh test một thể.
