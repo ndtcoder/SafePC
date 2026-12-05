@@ -329,7 +329,9 @@ function describeWebsiteConfig(parsed: WebsiteConfig): string[] {
     case 'allowlist': {
       const patterns = parsed.urlPatterns ?? []
       if (parsed.domains.length === 0 && patterns.length === 0) {
-        return ['Chỉ cho phép một số website (chưa có domain nào).']
+        return parsed.includeEducation
+          ? ['Chỉ cho phép: các trang học tập phổ biến (danh sách của SafePC) — mọi website khác đều bị chặn']
+          : ['Chỉ cho phép một số website (chưa có domain nào).']
       }
       const lines: string[] = []
       if (parsed.domains.length > 0) {
@@ -342,13 +344,20 @@ function describeWebsiteConfig(parsed: WebsiteConfig): string[] {
           `Chỉ cho phép đường dẫn: ${formatPatternList(patterns)} (chỉ link bắt đầu bằng phần này) — mọi website khác đều bị chặn`,
         )
       }
+      if (parsed.includeEducation) {
+        lines.push('Kèm theo: các trang học tập phổ biến (danh sách của SafePC) luôn được phép.')
+      }
       return lines
     }
     case 'allowlist_by_time': {
       const patterns = parsed.urlPatterns ?? []
       const lines: string[] = []
       if (parsed.domains.length === 0 && patterns.length === 0) {
-        lines.push('Chỉ cho phép một số website theo giờ (chưa có domain nào).')
+        lines.push(
+          parsed.includeEducation
+            ? 'Chỉ cho phép: các trang học tập phổ biến (danh sách của SafePC).'
+            : 'Chỉ cho phép một số website theo giờ (chưa có domain nào).',
+        )
       } else {
         if (parsed.domains.length > 0) {
           lines.push(`Chỉ cho phép: ${formatDomainList(parsed.domains)} (kể cả tên miền con)`)
@@ -357,6 +366,9 @@ function describeWebsiteConfig(parsed: WebsiteConfig): string[] {
           lines.push(
             `Chỉ cho phép đường dẫn: ${formatPatternList(patterns)} (chỉ link bắt đầu bằng phần này)`,
           )
+        }
+        if (parsed.includeEducation) {
+          lines.push('Kèm theo: các trang học tập phổ biến (danh sách của SafePC) luôn được phép.')
         }
       }
       const perDay = fullWeek<TimeRangeValue[] | null>(parsed.windowsByWeekday, null)

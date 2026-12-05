@@ -475,6 +475,14 @@ export type AllowlistConfig = {
   domains: string[]
   /** Đường dẫn cho phép theo tiền tố (đợt 4): "host/path". Vắng mặt = không có quy tắc đường dẫn. */
   urlPatterns?: string[]
+  /**
+   * Luôn cho phép các trang học tập phổ biến (tùy chọn includeEducation):
+   * chỉ ghi khóa khi bật — cùng mẫu `categories` của block_domains.
+   * Dashboard chỉ mang cờ này; danh sách domain giáo dục dựng sẵn nằm
+   * DUY NHẤT trong Agent (CategoryData/education.txt) và Agent mở rộng
+   * nó vào tập cho phép lúc xuất domain_rules.json khi khóa này là true.
+   */
+  includeEducation?: boolean
 }
 
 /**
@@ -488,6 +496,8 @@ export type AllowlistByTimeConfig = {
   domains: string[]
   /** Đường dẫn cho phép theo tiền tố (đợt 4), cùng khung giờ với `domains`. Vắng mặt = không có quy tắc đường dẫn. */
   urlPatterns?: string[]
+  /** Luôn cho phép các trang học tập phổ biến trong khung giờ — cùng hợp đồng `includeEducation` như AllowlistConfig (chỉ ghi khóa khi bật; Agent mở rộng danh sách giáo dục dựng sẵn). */
+  includeEducation?: boolean
   windowsByWeekday: WindowsByWeekday
 }
 
@@ -1053,9 +1063,20 @@ export function parseWebsiteConfig(config: Record<string, unknown>): WebsiteConf
       case 'block_domains_by_time':
         return { mode, domains, urlPatterns, windowsByWeekday: parseTimeWindowConfig(config) }
       case 'allowlist':
-        return { mode, domains, urlPatterns }
+        return {
+          mode,
+          domains,
+          urlPatterns,
+          ...(asBooleanOr(config['includeEducation'], false) ? { includeEducation: true } : {}),
+        }
       case 'allowlist_by_time':
-        return { mode, domains, urlPatterns, windowsByWeekday: parseTimeWindowConfig(config) }
+        return {
+          mode,
+          domains,
+          urlPatterns,
+          ...(asBooleanOr(config['includeEducation'], false) ? { includeEducation: true } : {}),
+          windowsByWeekday: parseTimeWindowConfig(config),
+        }
       case 'domain_time_limit': {
         const minutes =
           asNonNegativeInt(config['minutes_per_day']) ?? asNonNegativeInt(config['minutes']) ?? 0
@@ -1149,6 +1170,8 @@ export interface WebsiteDomainsDraft {
   domainsText: string
   /** Danh mục chặn đã chọn (chỉ dùng ở chế độ block_domains; form allowlist dùng chung draft nhưng bỏ qua trường này khi lưu). */
   categories: DomainCategoryId[]
+  /** Cờ "luôn cho phép trang học tập phổ biến" (chỉ dùng khi lưu ở chế độ allowlist; các chế độ khác bỏ qua — cùng mẫu trường categories). */
+  includeEducation: boolean
 }
 
 export interface BlockDomainsByTimeDraft {
@@ -1163,6 +1186,8 @@ export interface BlockDomainsByTimeDraft {
  */
 export interface AllowlistByTimeDraft {
   domainsText: string
+  /** Cờ "luôn cho phép trang học tập phổ biến" trong khung giờ của quy tắc này. */
+  includeEducation: boolean
   windows: TimeWindowDraft
 }
 
@@ -1195,7 +1220,7 @@ export interface FocusDraft {
 }
 
 export function emptyWebsiteDomainsDraft(): WebsiteDomainsDraft {
-  return { domainsText: '', categories: [] }
+  return { domainsText: '', categories: [], includeEducation: false }
 }
 
 export function emptyBlockDomainsByTimeDraft(): BlockDomainsByTimeDraft {
@@ -1203,7 +1228,7 @@ export function emptyBlockDomainsByTimeDraft(): BlockDomainsByTimeDraft {
 }
 
 export function emptyAllowlistByTimeDraft(): AllowlistByTimeDraft {
-  return { domainsText: '', windows: emptyTimeWindowDraft() }
+  return { domainsText: '', includeEducation: false, windows: emptyTimeWindowDraft() }
 }
 
 export function emptyDomainTimeLimitDraft(): DomainTimeLimitDraft {
@@ -1237,6 +1262,8 @@ export function websiteConfigToDomainsDraft(config: WebsiteConfig | null): Websi
     // Chỉ block_domains mới có categories; mode khác trong draft này đều
     // bỏ danh mục (đúng ngữ nghĩa: Agent cũng chỉ thi hành ở block_domains).
     categories: config.mode === 'block_domains' ? (config.categories ?? []) : [],
+    // Chỉ allowlist mới có includeEducation; mode khác bỏ qua cờ này.
+    includeEducation: config.mode === 'allowlist' && config.includeEducation === true,
   }
 }
 
@@ -1258,6 +1285,7 @@ export function websiteConfigToAllowlistByTimeDraft(
   draft.domainsText = entriesToDomainsText(config.domains, config.urlPatterns)
   if (config.mode === 'allowlist_by_time') {
     draft.windows = timeWindowConfigToDraft(config.windowsByWeekday)
+    draft.includeEducation = config.includeEducation === true
   }
   return draft
 }
@@ -1320,12 +1348,13 @@ export function buildBlockDomainsConfig(domainsText: string, categories: DomainC
   }
 }
 
-export function buildAllowlistConfig(domainsText: string): AllowlistConfig {
+export function buildAllowlistConfig(domainsText: string, includeEducation: boolean = false): AllowlistConfig {
   const parsed = parseWebsiteEntriesInput(domainsText)
   return {
     mode: 'allowlist',
     domains: parsed.domains,
     ...(parsed.urlPatterns.length > 0 ? { urlPatterns: parsed.urlPatterns } : {}),
+    ...(includeEducation ? { includeEducation: true } : {}),
   }
 }
 
@@ -1346,7 +1375,14 @@ export function buildBlockDomainsByTimeConfig(draft: BlockDomainsByTimeDraft): B
 }
 
 export function validateAllowlistByTimeDraft(draft: AllowlistByTimeDraft): string | null {
-  const entriesError = rejectUrlPatternsError(draft.domainsText)
+  // Rule CHỈ gồm trang học tập (ô nhập rỗng + bật includeEducation) là
+  // hợp lệ — Agent mở rộng danh sách giáo dục dựng sẵn, nên không đòi ít
+  // nhất một domain gõ tay. Ô nhập có nội dung thì vẫn kiểm tra như
+  // thường (từ chối đường dẫn + mục sai như các mode allowlist khác).
+  const entriesError =
+    draft.domainsText.trim() === '' && draft.includeEducation
+      ? null
+      : rejectUrlPatternsError(draft.domainsText)
   if (entriesError) return entriesError
   return validateTimeWindowDraft(draft.windows)
 }
@@ -1357,6 +1393,7 @@ export function buildAllowlistByTimeConfig(draft: AllowlistByTimeDraft): Allowli
     mode: 'allowlist_by_time',
     domains: parsed.domains,
     ...(parsed.urlPatterns.length > 0 ? { urlPatterns: parsed.urlPatterns } : {}),
+    ...(draft.includeEducation ? { includeEducation: true } : {}),
     windowsByWeekday: timeWindowDraftToConfig(draft.windows).windowsByWeekday,
   }
 }
