@@ -598,6 +598,22 @@ export function AllowlistForm({
         value={draft.domainsText}
         onChange={(domainsText) => onChange({ ...draft, domainsText })}
       />
+      <label className="flex min-h-[44px] cursor-pointer items-start gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800">
+        <input
+          type="checkbox"
+          checked={draft.includeEducation}
+          onChange={(e) => onChange({ ...draft, includeEducation: e.target.checked })}
+          className={`mt-0.5 ${checkboxClassName}`}
+        />
+        <span>
+          <span className="block font-medium">Luôn cho phép các trang học tập phổ biến</span>
+          <span className="block text-slate-600">
+            Các website học tập và tra cứu phổ biến do SafePC chọn sẵn (ví dụ: Hocmai, VioEdu, Khan Academy,
+            Wikipedia) luôn được mở, kể cả khi không có trong danh sách trên. Danh sách được cập nhật cùng bản
+            cài SafePC trên máy của con.
+          </span>
+        </span>
+      </label>
       <UntilToggledOffHint />
     </div>
   )
@@ -624,6 +640,22 @@ export function AllowlistByTimeForm({
         value={draft.domainsText}
         onChange={(domainsText) => onChange({ ...draft, domainsText })}
       />
+      <label className="flex min-h-[44px] cursor-pointer items-start gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800">
+        <input
+          type="checkbox"
+          checked={draft.includeEducation}
+          onChange={(e) => onChange({ ...draft, includeEducation: e.target.checked })}
+          className={`mt-0.5 ${checkboxClassName}`}
+        />
+        <span>
+          <span className="block font-medium">Luôn cho phép các trang học tập phổ biến</span>
+          <span className="block text-slate-600">
+            Các website học tập và tra cứu phổ biến do SafePC chọn sẵn (ví dụ: Hocmai, VioEdu, Khan Academy,
+            Wikipedia) luôn được mở, kể cả khi không có trong danh sách trên. Danh sách được cập nhật cùng bản
+            cài SafePC trên máy của con.
+          </span>
+        </span>
+      </label>
       <WeekdayWindowsEditor
         draft={draft.windows}
         onChange={(windows) => onChange({ ...draft, windows })}
