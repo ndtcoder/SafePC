@@ -261,6 +261,21 @@ public sealed class DomainRulesPublisher
                     WarnIfCategoriesPresent(config, "allowlist");
                     allowlist ??= new HashSet<string>(StringComparer.Ordinal);
                     AddRuleDomains(allowlist, config);
+                    // Tùy chọn "luôn cho phép trang học tập" (khóa
+                    // includeEducation, chỉ có khi phụ huynh bật): hợp
+                    // nhất danh sách domain giáo dục dựng sẵn của SafePC
+                    // (EducationDomainList) vào tập cho phép. allowlist
+                    // đã được khởi tạo ở trên nên rule 0 domain gõ tay +
+                    // bật giáo dục vẫn cho allowlist khác null. Khóa vắng
+                    // mặt/false = hành vi cũ nguyên vẹn.
+                    if (TryGetBoolOrDefault(config, "includeEducation", defaultValue: false))
+                    {
+                        foreach (string domain in EducationDomainList.All)
+                        {
+                            allowlist.Add(domain);
+                        }
+                    }
+
                     break;
 
                 case "allowlist_by_time":
@@ -269,6 +284,18 @@ public sealed class DomainRulesPublisher
                     WarnIfCategoriesPresent(config, "allowlist_by_time");
                     var domains = new HashSet<string>(StringComparer.Ordinal);
                     AddRuleDomains(domains, config);
+                    // Tùy chọn "luôn cho phép trang học tập" (khóa
+                    // includeEducation): hợp nhất danh sách domain giáo
+                    // dục dựng sẵn TRƯỚC bước kiểm tra rỗng dưới đây, để
+                    // rule chỉ gồm trang giáo dục + khung giờ vẫn hợp lệ.
+                    if (TryGetBoolOrDefault(config, "includeEducation", defaultValue: false))
+                    {
+                        foreach (string domain in EducationDomainList.All)
+                        {
+                            domains.Add(domain);
+                        }
+                    }
+
                     Dictionary<string, List<TimeRangeEntry>>? windows = ParseWindowsByWeekday(config);
                     if (domains.Count == 0 || windows is null)
                     {
