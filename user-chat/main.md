@@ -4503,3 +4503,6 @@ Xác nhận: tài khoản Workspace cũ trống, việc đóng không ảnh hư�
 
 ## [2026-12-04 11:33 +07] Charmy
 Báo anh: SafePC gửi cảnh báo sáng nay — máy DESKTOP-29JIBOP (máy của Diệu Linh) đã offline hơn 48 giờ, thấy lần cuối 02/12 lúc 10:09. Chưa kết luận hỏng: có thể máy chỉ đang tắt hoặc mất mạng. Nhờ anh khi tiện bật máy xem Agent/Tray có chạy lại không rồi báo em một câu; bản v0.2.395 vẫn chờ máy online mới cài kiểm chứng được.
+
+## [2026-12-05 08:22 +07] Charmy
+Tóm tắt báo cáo tuần Family Safety cho Diệu Linh (27/11–03/12): thời gian màn hình 10h33 trên DESKTOP-8A019GP, giảm so với tuần trước; chỉ còn 1 lượt tìm kiếm bị gắn cờ ("zalo"), giảm mạnh so với 25 lượt kỳ trước; Zalo vẫn là điểm nóng (bị chặn nhưng vẫn vào 56 lần); hoclagioi.vn (trang học) bị chặn — có thể là chặn oan, em đề nghị kiểm tra giúp quy tắc chặn nếu anh muốn.
