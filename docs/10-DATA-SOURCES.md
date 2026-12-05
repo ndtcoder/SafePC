@@ -177,3 +177,20 @@ cảm, số bị danh sách bảo vệ loại) trước khi phát hành. Dữ li
 tĩnh theo bản Agent nên độ phủ giảm dần giữa hai lần cập nhật — nhóm cờ
 bạc (mirror thay đổi nhanh) vẫn cần hạt giống tay bổ sung khi phụ huynh
 báo domain lọt.
+
+## 7. Danh sách trang học tập phổ biến (education allowlist, 05/12/2026)
+
+Khác hẳn các danh mục chặn ở trên: đây là **whitelist chọn tay của
+SafePC** — KHÔNG nhập từ nguồn ngoài nào, không sinh tự động. Danh sách
+nằm ở `apps/pc-agent/src/SafePC.Agent.Shared/CategoryData/education.txt`
+(72 domain trang học tập và tra cứu phổ biến tại Việt Nam và quốc tế:
+Hocmai, VioEdu, Khan Academy, Wikipedia...), nhúng vào Agent như các
+file CategoryData khác và nạp qua `EducationDomainList` phía Service.
+
+Cách dùng: rule website mode `allowlist` hoặc `allowlist_by_time` có
+khóa tùy chọn `includeEducation: true` (Dashboard có nút bật/tắt "Luôn
+cho phép các trang học tập phổ biến", chỉ ghi khóa khi bật) thì Agent
+hợp nhất toàn bộ danh sách giáo dục vào tập domain cho phép của rule
+đó khi xuất `domain_rules.json`. Khóa vắng mặt/false = hành vi
+allowlist cũ nguyên vẹn. Cập nhật danh sách = sửa trực tiếp file
+education.txt rồi build lại Agent.
